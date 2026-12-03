@@ -1,0 +1,180 @@
+@page "/doctors"
+
+@inject DoctorsApiClient DoctorsApi
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<PageTitle>Doctors</PageTitle>
+
+<MudStack Row Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudText Typo="Typo.h4">Doctors</MudText>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+               OnClick="() => OpenDialogAsync(null)" Disabled="_loadError is not null">
+        Add doctor
+    </MudButton>
+</MudStack>
+
+@if (_loadError is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">
+        @_loadError
+        <MudButton Size="Size.Small" Color="Color.Error" OnClick="LoadAsync" Class="ml-2">Try again</MudButton>
+    </MudAlert>
+}
+else
+{
+    <MudPaper Outlined Class="pa-4 mb-4">
+        <MudGrid>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="_search" Label="Search by name or email" Variant="Variant.Outlined" Margin="Margin.Dense"
+                              Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                              Immediate DebounceInterval="250" Clearable />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <MudSelect T="string" @bind-Value="_specialty" Label="Specialty" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable>
+                    @foreach (var s in Specialties)
+                    {
+                        <MudSelectItem T="string" Value="@s">@s</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <MudSelect T="bool?" @bind-Value="_isActive" Label="Status" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable>
+                    <MudSelectItem T="bool?" Value="true">Active</MudSelectItem>
+                    <MudSelectItem T="bool?" Value="false">Inactive</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    <MudTable T="DoctorDto" Items="_doctors" Filter="Matches" Loading="_loading" Hover Outlined Elevation="0" RowsPerPage="10">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel SortBy="new Func<DoctorDto, object>(d => d.LastName)" InitialDirection="SortDirection.Ascending">Doctor</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel SortBy="new Func<DoctorDto, object>(d => d.Specialty)">Specialty</MudTableSortLabel></MudTh>
+            <MudTh>Contact</MudTh>
+            <MudTh Style="text-align:right"><MudTableSortLabel SortBy="new Func<DoctorDto, object>(d => d.YearsOfExperience)">Experience</MudTableSortLabel></MudTh>
+            <MudTh Style="text-align:right"><MudTableSortLabel SortBy="new Func<DoctorDto, object>(d => d.ConsultationFee)">Fee</MudTableSortLabel></MudTh>
+            <MudTh>Status</MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Doctor">
+                <MudText Typo="Typo.subtitle2">@context.FullName</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@context.Qualification</MudText>
+            </MudTd>
+            <MudTd DataLabel="Specialty">@context.Specialty</MudTd>
+            <MudTd DataLabel="Contact">
+                @context.Email
+                @if (!string.IsNullOrEmpty(context.Phone))
+                {
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">@context.Phone</MudText>
+                }
+            </MudTd>
+            <MudTd DataLabel="Experience" Style="text-align:right">@context.YearsOfExperience yrs</MudTd>
+            <MudTd DataLabel="Fee" Style="text-align:right">@Money.Inr(context.ConsultationFee)</MudTd>
+            <MudTd DataLabel="Status">
+                <MudChip T="string" Size="Size.Small" Color="@(context.IsActive ? Color.Success : Color.Default)">
+                    @(context.IsActive ? "Active" : "Inactive")
+                </MudChip>
+            </MudTd>
+            <MudTd Style="text-align:right; white-space:nowrap">
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" aria-label="Edit"
+                               OnClick="() => OpenDialogAsync(context)" />
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" aria-label="Delete"
+                               OnClick="() => DeleteAsync(context)" />
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            @if (_doctors.Count == 0)
+            {
+                <MudStack AlignItems="AlignItems.Center" Class="pa-8">
+                    <MudIcon Icon="@Icons.Material.Filled.MedicalServices" Size="Size.Large" Color="Color.Secondary" />
+                    <MudText Typo="Typo.h6">No doctors yet</MudText>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => OpenDialogAsync(null)">Add the first doctor</MudButton>
+                </MudStack>
+            }
+            else
+            {
+                <MudText Class="pa-4">No doctors match your filters.</MudText>
+            }
+        </NoRecordsContent>
+        <PagerContent>
+            <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
+        </PagerContent>
+    </MudTable>
+}
+
+@code {
+    private List<DoctorDto> _doctors = [];
+    private bool _loading = true;
+    private string? _loadError;
+
+    private string? _search;
+    private string? _specialty;
+    private bool? _isActive;
+
+    private IEnumerable<string> Specialties => _doctors.Select(d => d.Specialty).Distinct().Order();
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _loadError = null;
+
+        var result = await DoctorsApi.GetAllAsync();
+        if (result.Succeeded)
+            _doctors = result.Value ?? [];
+        else
+            _loadError = result.Error;
+
+        _loading = false;
+    }
+
+    private bool Matches(DoctorDto d) =>
+        (string.IsNullOrWhiteSpace(_search)
+            || d.FullName.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || d.Email.Contains(_search, StringComparison.OrdinalIgnoreCase))
+        && (_specialty is null || d.Specialty == _specialty)
+        && (_isActive is null || d.IsActive == _isActive);
+
+    private async Task OpenDialogAsync(DoctorDto? doctor)
+    {
+        var parameters = new DialogParameters<DoctorDialog>
+        {
+            { x => x.DoctorId, doctor?.Id },
+            { x => x.Form, doctor?.ToForm() ?? new DoctorForm() },
+            { x => x.KnownSpecialties, Specialties.ToList() }
+        };
+
+        var dialog = await DialogService.ShowAsync<DoctorDialog>(
+            doctor is null ? "Add doctor" : "Edit doctor", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true });
+
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+        {
+            Snackbar.Add(doctor is null ? "Doctor added." : "Doctor updated.", Severity.Success);
+            await LoadAsync();
+        }
+    }
+
+    private async Task DeleteAsync(DoctorDto doctor)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Delete doctor", $"Delete {doctor.FullName}? This cannot be undone.",
+            yesText: "Delete", cancelText: "Cancel");
+        if (confirmed != true) return;
+
+        var result = await DoctorsApi.DeleteAsync(doctor.Id);
+        if (result.Succeeded)
+        {
+            Snackbar.Add("Doctor deleted.", Severity.Success);
+            await LoadAsync();
+        }
+        else
+        {
+            Snackbar.Add(result.Error!, Severity.Error);
+        }
+    }
+}

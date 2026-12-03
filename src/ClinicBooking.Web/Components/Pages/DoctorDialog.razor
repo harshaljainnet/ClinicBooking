@@ -1,0 +1,83 @@
+@inject DoctorsApiClient DoctorsApi
+
+<EditForm Model="Form" OnValidSubmit="SaveAsync">
+    <DataAnnotationsValidator />
+    <MudDialog>
+        <DialogContent>
+            @if (_error is not null)
+            {
+                <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+            }
+            <MudGrid>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Form.FirstName" For="() => Form.FirstName" Label="First name" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Form.LastName" For="() => Form.LastName" Label="Last name" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudAutocomplete T="string" @bind-Value="Form.Specialty" For="() => Form.Specialty" Label="Specialty"
+                                     SearchFunc="SearchSpecialties" CoerceText="false" CoerceValue="true"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense" ResetValueOnEmptyText />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="Form.Qualification" For="() => Form.Qualification" Label="Qualification" HelperText="For example: MBBS, MD (Cardiology)"
+                                  Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Form.Email" For="() => Form.Email" Label="Email" InputType="InputType.Email" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Form.Phone" For="() => Form.Phone" Label="Phone (optional)" InputType="InputType.Telephone" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField @bind-Value="Form.YearsOfExperience" For="() => Form.YearsOfExperience" Label="Years of experience" Min="0" Max="70" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField @bind-Value="Form.ConsultationFee" For="() => Form.ConsultationFee" Label="Consultation fee (INR)" Min="0" Max="100000" Format="0.##"
+                                     Adornment="Adornment.Start" AdornmentText="@Money.Symbol" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudSwitch T="bool" @bind-Value="Form.IsActive" Label="Accepting appointments" Color="Color.Primary" />
+                </MudItem>
+            </MudGrid>
+        </DialogContent>
+        <DialogActions>
+            <MudButton OnClick="() => Dialog.Cancel()" Disabled="_saving">Cancel</MudButton>
+            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Disabled="_saving">
+                @(_saving ? "Saving..." : "Save")
+            </MudButton>
+        </DialogActions>
+    </MudDialog>
+</EditForm>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+
+    [Parameter] public int? DoctorId { get; set; }
+    [Parameter] public DoctorForm Form { get; set; } = new();
+    [Parameter] public List<string> KnownSpecialties { get; set; } = [];
+
+    private bool _saving;
+    private string? _error;
+
+    private Task<IEnumerable<string>> SearchSpecialties(string? text, CancellationToken ct) =>
+        Task.FromResult(KnownSpecialties.Where(s => string.IsNullOrEmpty(text) || s.Contains(text, StringComparison.OrdinalIgnoreCase)));
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _error = null;
+
+        var result = DoctorId is { } id
+            ? await DoctorsApi.UpdateAsync(id, Form)
+            : await DoctorsApi.CreateAsync(Form);
+
+        _saving = false;
+
+        if (result.Succeeded)
+            Dialog.Close(DialogResult.Ok(true));
+        else
+            _error = result.Error;
+    }
+}

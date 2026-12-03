@@ -1,0 +1,169 @@
+@page "/appointments"
+
+@inject AppointmentsApiClient AppointmentsApi
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<PageTitle>Appointments</PageTitle>
+
+<MudStack Row Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudText Typo="Typo.h4">Appointments</MudText>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.EventAvailable"
+               OnClick="BookAsync" Disabled="_loadError is not null">
+        Book appointment
+    </MudButton>
+</MudStack>
+
+@if (_loadError is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">
+        @_loadError
+        <MudButton Size="Size.Small" Color="Color.Error" OnClick="LoadAsync" Class="ml-2">Try again</MudButton>
+    </MudAlert>
+}
+else
+{
+    <MudPaper Outlined Class="pa-4 mb-4">
+        <MudGrid>
+            <MudItem xs="12" md="4">
+                <MudSelect T="AppointmentStatus?" @bind-Value="_status" Label="Status" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable>
+                    @foreach (var s in Enum.GetValues<AppointmentStatus>())
+                    {
+                        <MudSelectItem T="AppointmentStatus?" Value="@s">@s</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudSelect T="int?" @bind-Value="_doctorId" Label="Doctor" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable>
+                    @foreach (var d in DoctorsInList)
+                    {
+                        <MudSelectItem T="int?" Value="@d.Id">Dr. @d.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudDateRangePicker @bind-DateRange="_range" Label="Date range" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable />
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    <MudTable T="AppointmentDto" Items="_appointments" Filter="Matches" Loading="_loading" Hover Outlined Elevation="0" RowsPerPage="10">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel SortBy="new Func<AppointmentDto, object>(a => a.StartsAt)" InitialDirection="SortDirection.Ascending">When</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel SortBy="new Func<AppointmentDto, object>(a => a.DoctorName)">Doctor</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel SortBy="new Func<AppointmentDto, object>(a => a.PatientName)">Patient</MudTableSortLabel></MudTh>
+            <MudTh>Reason</MudTh>
+            <MudTh>Status</MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="When">
+                <MudText Typo="Typo.subtitle2">@context.StartsAt.ToString("ddd dd MMM yyyy")</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@context.StartsAt.ToString("HH:mm") – @context.EndsAt.ToString("HH:mm")</MudText>
+            </MudTd>
+            <MudTd DataLabel="Doctor">Dr. @context.DoctorName</MudTd>
+            <MudTd DataLabel="Patient">@context.PatientName</MudTd>
+            <MudTd DataLabel="Reason">@context.Reason</MudTd>
+            <MudTd DataLabel="Status">
+                <MudChip T="string" Size="Size.Small" Color="@StatusColor(context.Status)">@context.Status</MudChip>
+            </MudTd>
+            <MudTd Style="text-align:right; white-space:nowrap">
+                @if (context.CanCancel)
+                {
+                    <MudButton Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Filled.EventBusy"
+                               OnClick="() => CancelAsync(context)">Cancel</MudButton>
+                }
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            @if (_appointments.Count == 0)
+            {
+                <MudStack AlignItems="AlignItems.Center" Class="pa-8">
+                    <MudIcon Icon="@Icons.Material.Filled.EventNote" Size="Size.Large" Color="Color.Secondary" />
+                    <MudText Typo="Typo.h6">No appointments yet</MudText>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="BookAsync">Book the first appointment</MudButton>
+                </MudStack>
+            }
+            else
+            {
+                <MudText Class="pa-4">No appointments match your filters.</MudText>
+            }
+        </NoRecordsContent>
+        <PagerContent>
+            <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
+        </PagerContent>
+    </MudTable>
+}
+
+@code {
+    private List<AppointmentDto> _appointments = [];
+    private bool _loading = true;
+    private string? _loadError;
+
+    // Shows what is still to come by default; clear the filter to see everything.
+    private AppointmentStatus? _status = AppointmentStatus.Scheduled;
+    private int? _doctorId;
+    private DateRange? _range;
+
+    private IEnumerable<(int Id, string Name)> DoctorsInList => _appointments
+        .Select(a => (a.DoctorId, a.DoctorName)).Distinct().OrderBy(d => d.DoctorName);
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _loadError = null;
+
+        var result = await AppointmentsApi.GetAllAsync();
+        if (result.Succeeded)
+            _appointments = result.Value ?? [];
+        else
+            _loadError = result.Error;
+
+        _loading = false;
+    }
+
+    private bool Matches(AppointmentDto a) =>
+        (_status is null || a.Status == _status)
+        && (_doctorId is null || a.DoctorId == _doctorId)
+        && (_range?.Start is null || a.StartsAt.Date >= _range.Start.Value.Date)
+        && (_range?.End is null || a.StartsAt.Date <= _range.End.Value.Date);
+
+    private static Color StatusColor(AppointmentStatus status) => status switch
+    {
+        AppointmentStatus.Scheduled => Color.Primary,
+        AppointmentStatus.Completed => Color.Success,
+        _ => Color.Default
+    };
+
+    private async Task BookAsync()
+    {
+        var dialog = await DialogService.ShowAsync<BookAppointmentDialog>(
+            "Book appointment", new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true });
+
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+        {
+            Snackbar.Add("Appointment booked.", Severity.Success);
+            await LoadAsync();
+        }
+    }
+
+    private async Task CancelAsync(AppointmentDto appointment)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Cancel appointment",
+            $"Cancel the appointment of {appointment.PatientName} with Dr. {appointment.DoctorName} on {appointment.StartsAt:ddd dd MMM, HH:mm}?",
+            yesText: "Cancel appointment", cancelText: "Keep it");
+        if (confirmed != true) return;
+
+        var result = await AppointmentsApi.CancelAsync(appointment.Id);
+        if (result.Succeeded)
+            Snackbar.Add("Appointment cancelled.", Severity.Success);
+        else
+            Snackbar.Add(result.Error!, Severity.Error);
+
+        await LoadAsync();
+    }
+}

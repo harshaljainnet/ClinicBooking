@@ -1,0 +1,83 @@
+@inject PatientsApiClient PatientsApi
+
+<EditForm Model="Form" OnValidSubmit="SaveAsync">
+    <DataAnnotationsValidator />
+    <MudDialog>
+        <DialogContent>
+            @if (_error is not null)
+            {
+                <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+            }
+            <MudGrid>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Form.FirstName" For="() => Form.FirstName" Label="First name" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Form.LastName" For="() => Form.LastName" Label="Last name" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudDatePicker @bind-Date="DateOfBirth" Label="Date of birth" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                   MaxDate="DateTime.Today" OpenTo="OpenTo.Year" DateFormat="dd MMM yyyy" Editable />
+                    <ValidationMessage For="() => Form.DateOfBirth" class="mud-input-helper-text mud-error-text px-3" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="string" @bind-Value="Form.Gender" For="() => Form.Gender" Label="Gender" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        @foreach (var g in Genders.All)
+                        {
+                            <MudSelectItem T="string" Value="@g">@g</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Form.Email" For="() => Form.Email" Label="Email" InputType="InputType.Email" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="Form.Phone" For="() => Form.Phone" Label="Phone (optional)" InputType="InputType.Telephone" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="Form.Notes" For="() => Form.Notes" Label="Notes (optional)" Lines="3" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+            </MudGrid>
+        </DialogContent>
+        <DialogActions>
+            <MudButton OnClick="() => Dialog.Cancel()" Disabled="_saving">Cancel</MudButton>
+            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Disabled="_saving">
+                @(_saving ? "Saving..." : "Save")
+            </MudButton>
+        </DialogActions>
+    </MudDialog>
+</EditForm>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+
+    [Parameter] public int? PatientId { get; set; }
+    [Parameter] public PatientForm Form { get; set; } = new();
+
+    private bool _saving;
+    private string? _error;
+
+    // The date picker works with DateTime, the API contract with DateOnly.
+    private DateTime? DateOfBirth
+    {
+        get => Form.DateOfBirth?.ToDateTime(TimeOnly.MinValue);
+        set => Form.DateOfBirth = value is { } d ? DateOnly.FromDateTime(d) : null;
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _error = null;
+
+        var result = PatientId is { } id
+            ? await PatientsApi.UpdateAsync(id, Form)
+            : await PatientsApi.CreateAsync(Form);
+
+        _saving = false;
+
+        if (result.Succeeded)
+            Dialog.Close(DialogResult.Ok(true));
+        else
+            _error = result.Error;
+    }
+}

@@ -1,0 +1,175 @@
+@inject DoctorsApiClient DoctorsApi
+@inject PatientsApiClient PatientsApi
+@inject AppointmentsApiClient AppointmentsApi
+
+<MudDialog>
+    <DialogContent>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+        }
+
+        @if (_loadingPeople)
+        {
+            <MudProgressLinear Indeterminate Class="my-4" />
+        }
+        else if (_doctors.Count > 0 && _patients.Count > 0)
+        {
+            <MudGrid>
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="DoctorDto" Value="_doctor" ValueChanged="OnDoctorChanged" Label="Doctor" Variant="Variant.Outlined" Margin="Margin.Dense"
+                               ToStringFunc="DoctorLabel">
+                        @foreach (var d in _doctors)
+                        {
+                            <MudSelectItem T="DoctorDto" Value="@d">@d.FullName <MudText Typo="Typo.caption" Inline Color="Color.Secondary">@d.Specialty</MudText></MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudAutocomplete T="PatientDto" @bind-Value="_patient" Label="Patient" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     SearchFunc="SearchPatients" ToStringFunc="p => p?.FullName" ResetValueOnEmptyText />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudDatePicker Date="_date" DateChanged="OnDateChanged" Label="Date" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                   MinDate="DateTime.Today" IsDateDisabledFunc="d => d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday"
+                                   DateFormat="ddd dd MMM yyyy" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudText Typo="Typo.subtitle2" Class="mb-2">Available times</MudText>
+                    @if (_doctor is null || _date is null)
+                    {
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">Choose a doctor and a date to see free times.</MudText>
+                    }
+                    else if (_loadingSlots)
+                    {
+                        <MudProgressLinear Indeterminate />
+                    }
+                    else if (_slots.Count == 0)
+                    {
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">No free times for this doctor on that day.</MudText>
+                    }
+                    else
+                    {
+                        <MudStack Row Wrap="Wrap.Wrap" Spacing="2">
+                            @foreach (var slot in _slots)
+                            {
+                                <MudButton Size="Size.Small" Color="Color.Primary" Variant="@(slot == _slot ? Variant.Filled : Variant.Outlined)"
+                                           OnClick="() => _slot = slot">@slot.ToString("HH:mm")</MudButton>
+                            }
+                        </MudStack>
+                    }
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_reason" Label="Reason (optional)" Lines="2" MaxLength="500" Counter="500"
+                                  Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+            </MudGrid>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()" Disabled="_saving">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(!CanSave)">
+            @(_saving ? "Booking..." : "Book")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+
+    private List<DoctorDto> _doctors = [];
+    private List<PatientDto> _patients = [];
+    private List<DateTime> _slots = [];
+
+    private DoctorDto? _doctor;
+    private PatientDto? _patient;
+    private DateTime? _date;
+    private DateTime? _slot;
+    private string? _reason;
+
+    private bool _loadingPeople = true;
+    private bool _loadingSlots;
+    private bool _saving;
+    private string? _error;
+
+    private bool CanSave => !_saving && _doctor is not null && _patient is not null && _slot is not null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var doctors = DoctorsApi.GetAllAsync();
+        var patients = PatientsApi.GetAllAsync();
+        await Task.WhenAll(doctors, patients);
+
+        if (!doctors.Result.Succeeded || !patients.Result.Succeeded)
+            _error = doctors.Result.Error ?? patients.Result.Error;
+        else if (doctors.Result.Value!.All(d => !d.IsActive))
+            _error = "There are no active doctors to book with.";
+        else if (patients.Result.Value!.Count == 0)
+            _error = "Add a patient first, then come back to book an appointment.";
+        else
+        {
+            _doctors = doctors.Result.Value!.Where(d => d.IsActive).OrderBy(d => d.LastName).ToList();
+            _patients = patients.Result.Value!.OrderBy(p => p.LastName).ToList();
+        }
+
+        _loadingPeople = false;
+    }
+
+    private static string DoctorLabel(DoctorDto? d) => d is null ? string.Empty : d.FullName + " (" + d.Specialty + ")";
+
+    private Task<IEnumerable<PatientDto>> SearchPatients(string? text, CancellationToken ct) =>
+        Task.FromResult(_patients.Where(p => string.IsNullOrWhiteSpace(text)
+            || p.FullName.Contains(text, StringComparison.OrdinalIgnoreCase)
+            || p.Email.Contains(text, StringComparison.OrdinalIgnoreCase)));
+
+    private async Task OnDoctorChanged(DoctorDto doctor)
+    {
+        _doctor = doctor;
+        await LoadSlotsAsync();
+    }
+
+    private async Task OnDateChanged(DateTime? date)
+    {
+        _date = date;
+        await LoadSlotsAsync();
+    }
+
+    private async Task LoadSlotsAsync()
+    {
+        _slot = null;
+        _slots = [];
+        if (_doctor is null || _date is null) return;
+
+        _loadingSlots = true;
+        var result = await AppointmentsApi.GetFreeSlotsAsync(_doctor.Id, DateOnly.FromDateTime(_date.Value));
+        _loadingSlots = false;
+
+        if (result.Succeeded)
+        {
+            _error = null;
+            _slots = result.Value ?? [];
+        }
+        else
+        {
+            _error = result.Error;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _error = null;
+
+        var result = await AppointmentsApi.BookAsync(new BookAppointmentRequest(_doctor!.Id, _patient!.Id, _slot!.Value, _reason));
+        _saving = false;
+
+        if (result.Succeeded)
+        {
+            Dialog.Close(DialogResult.Ok(true));
+            return;
+        }
+
+        _error = result.Error;
+        await LoadSlotsAsync(); // the slot may have just been taken; show what is free now
+    }
+}

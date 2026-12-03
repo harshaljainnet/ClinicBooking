@@ -1,0 +1,164 @@
+@page "/patients"
+
+@inject PatientsApiClient PatientsApi
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<PageTitle>Patients</PageTitle>
+
+<MudStack Row Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudText Typo="Typo.h4">Patients</MudText>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd"
+               OnClick="() => OpenDialogAsync(null)" Disabled="_loadError is not null">
+        Add patient
+    </MudButton>
+</MudStack>
+
+@if (_loadError is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">
+        @_loadError
+        <MudButton Size="Size.Small" Color="Color.Error" OnClick="LoadAsync" Class="ml-2">Try again</MudButton>
+    </MudAlert>
+}
+else
+{
+    <MudPaper Outlined Class="pa-4 mb-4">
+        <MudGrid>
+            <MudItem xs="12" md="8">
+                <MudTextField @bind-Value="_search" Label="Search by name or email" Variant="Variant.Outlined" Margin="Margin.Dense"
+                              Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                              Immediate DebounceInterval="250" Clearable />
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudSelect T="string" @bind-Value="_gender" Label="Gender" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable>
+                    @foreach (var g in Genders.All)
+                    {
+                        <MudSelectItem T="string" Value="@g">@g</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    <MudTable T="PatientDto" Items="_patients" Filter="Matches" Loading="_loading" Hover Outlined Elevation="0" RowsPerPage="10">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel SortBy="new Func<PatientDto, object>(p => p.LastName)" InitialDirection="SortDirection.Ascending">Patient</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel SortBy="new Func<PatientDto, object>(p => p.DateOfBirth)">Date of birth</MudTableSortLabel></MudTh>
+            <MudTh>Gender</MudTh>
+            <MudTh>Contact</MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Patient">
+                <MudText Typo="Typo.subtitle2">@context.FullName</MudText>
+                @if (!string.IsNullOrEmpty(context.Notes))
+                {
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">@context.Notes</MudText>
+                }
+            </MudTd>
+            <MudTd DataLabel="Date of birth">@context.DateOfBirth.ToString("dd MMM yyyy") (@context.Age)</MudTd>
+            <MudTd DataLabel="Gender">@context.Gender</MudTd>
+            <MudTd DataLabel="Contact">
+                @context.Email
+                @if (!string.IsNullOrEmpty(context.Phone))
+                {
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">@context.Phone</MudText>
+                }
+            </MudTd>
+            <MudTd Style="text-align:right; white-space:nowrap">
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" aria-label="Edit"
+                               OnClick="() => OpenDialogAsync(context)" />
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" aria-label="Delete"
+                               OnClick="() => DeleteAsync(context)" />
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            @if (_patients.Count == 0)
+            {
+                <MudStack AlignItems="AlignItems.Center" Class="pa-8">
+                    <MudIcon Icon="@Icons.Material.Filled.People" Size="Size.Large" Color="Color.Secondary" />
+                    <MudText Typo="Typo.h6">No patients yet</MudText>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => OpenDialogAsync(null)">Add the first patient</MudButton>
+                </MudStack>
+            }
+            else
+            {
+                <MudText Class="pa-4">No patients match your filters.</MudText>
+            }
+        </NoRecordsContent>
+        <PagerContent>
+            <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
+        </PagerContent>
+    </MudTable>
+}
+
+@code {
+    private List<PatientDto> _patients = [];
+    private bool _loading = true;
+    private string? _loadError;
+
+    private string? _search;
+    private string? _gender;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _loadError = null;
+
+        var result = await PatientsApi.GetAllAsync();
+        if (result.Succeeded)
+            _patients = result.Value ?? [];
+        else
+            _loadError = result.Error;
+
+        _loading = false;
+    }
+
+    private bool Matches(PatientDto p) =>
+        (string.IsNullOrWhiteSpace(_search)
+            || p.FullName.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || p.Email.Contains(_search, StringComparison.OrdinalIgnoreCase))
+        && (_gender is null || p.Gender == _gender);
+
+    private async Task OpenDialogAsync(PatientDto? patient)
+    {
+        var parameters = new DialogParameters<PatientDialog>
+        {
+            { x => x.PatientId, patient?.Id },
+            { x => x.Form, patient?.ToForm() ?? new PatientForm() }
+        };
+
+        var dialog = await DialogService.ShowAsync<PatientDialog>(
+            patient is null ? "Add patient" : "Edit patient", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true });
+
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+        {
+            Snackbar.Add(patient is null ? "Patient added." : "Patient updated.", Severity.Success);
+            await LoadAsync();
+        }
+    }
+
+    private async Task DeleteAsync(PatientDto patient)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Delete patient", $"Delete {patient.FullName}? This cannot be undone.",
+            yesText: "Delete", cancelText: "Cancel");
+        if (confirmed != true) return;
+
+        var result = await PatientsApi.DeleteAsync(patient.Id);
+        if (result.Succeeded)
+        {
+            Snackbar.Add("Patient deleted.", Severity.Success);
+            await LoadAsync();
+        }
+        else
+        {
+            Snackbar.Add(result.Error!, Severity.Error);
+        }
+    }
+}

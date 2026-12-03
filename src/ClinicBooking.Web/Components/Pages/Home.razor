@@ -1,0 +1,125 @@
+@page "/"
+
+@inject DoctorsApiClient Doctors
+@inject PatientsApiClient Patients
+@inject AppointmentsApiClient Appointments
+
+<PageTitle>Clinic Booking</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-6">Welcome to Clinic Booking</MudText>
+
+<MudGrid Class="mb-6">
+    <MudItem xs="6" md="3">
+        <MudPaper Outlined Class="pa-4">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">Appointments today</MudText>
+            <MudText Typo="Typo.h4">@Show(_today)</MudText>
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="6" md="3">
+        <MudPaper Outlined Class="pa-4">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">Upcoming appointments</MudText>
+            <MudText Typo="Typo.h4">@Show(_upcoming)</MudText>
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="6" md="3">
+        <MudPaper Outlined Class="pa-4">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">Active doctors</MudText>
+            <MudText Typo="Typo.h4">@Show(_doctors)</MudText>
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="6" md="3">
+        <MudPaper Outlined Class="pa-4">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">Patients</MudText>
+            <MudText Typo="Typo.h4">@Show(_patients)</MudText>
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+<MudStack Row Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-3">
+    <MudText Typo="Typo.h6">System Status</MudText>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="RefreshAsync" Disabled="_loading"
+               StartIcon="@Icons.Material.Filled.Refresh">
+        @(_loading ? "Checking..." : "Refresh")
+    </MudButton>
+</MudStack>
+
+<MudGrid>
+    @foreach (var service in _services)
+    {
+        <MudItem xs="12" md="4">
+            <MudPaper Outlined Class="pa-4">
+                <MudStack Row Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                    <MudText Typo="Typo.subtitle1">@service.Name</MudText>
+                    @if (service.Online is null)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Default">Checking...</MudChip>
+                    }
+                    else if (service.Online == true)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Success">Online</MudChip>
+                    }
+                    else
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Error">Offline</MudChip>
+                    }
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    }
+</MudGrid>
+
+@code {
+    private sealed class ServiceStatus(string name, ApiClientBase client)
+    {
+        public string Name { get; } = name;
+        public ApiClientBase Client { get; } = client;
+        public bool? Online { get; set; }
+    }
+
+    private List<ServiceStatus> _services = [];
+    private bool _loading;
+
+    // A null count means "unknown" (the service is offline) and is shown as a dash.
+    private int? _today, _upcoming, _doctors, _patients;
+
+    private static string Show(int? value) => value?.ToString() ?? "–";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _services =
+        [
+            new("Doctors API", Doctors),
+            new("Patients API", Patients),
+            new("Appointments API", Appointments)
+        ];
+        await RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        _loading = true;
+        foreach (var s in _services) s.Online = null;
+        StateHasChanged();
+
+        await Task.WhenAll(
+            Task.WhenAll(_services.Select(async s => s.Online = await s.Client.IsOnlineAsync())),
+            LoadCountsAsync());
+
+        _loading = false;
+    }
+
+    private async Task LoadCountsAsync()
+    {
+        var doctors = Doctors.GetAllAsync();
+        var patients = Patients.GetAllAsync();
+        var appointments = Appointments.GetAllAsync();
+        await Task.WhenAll(doctors, patients, appointments);
+
+        _doctors = doctors.Result.Value?.Count(d => d.IsActive);
+        _patients = patients.Result.Value?.Count;
+
+        var scheduled = appointments.Result.Value?.Where(a => a.Status == AppointmentStatus.Scheduled).ToList();
+        _today = scheduled?.Count(a => a.StartsAt.Date == DateTime.Today);
+        _upcoming = scheduled?.Count(a => a.StartsAt > DateTime.Now);
+    }
+}

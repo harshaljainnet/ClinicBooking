@@ -1,0 +1,25 @@
+﻿@page "/Error"
+@using System.Diagnostics
+
+<PageTitle>Something went wrong</PageTitle>
+
+<MudStack AlignItems="AlignItems.Center" Class="pa-12">
+    <MudIcon Icon="@Icons.Material.Filled.ErrorOutline" Size="Size.Large" Color="Color.Error" />
+    <MudText Typo="Typo.h4">Something went wrong</MudText>
+    <MudText Color="Color.Secondary">An unexpected error occurred while processing your request. Please try again.</MudText>
+    @if (!string.IsNullOrEmpty(RequestId))
+    {
+        <MudText Typo="Typo.caption" Color="Color.Secondary">Reference: @RequestId</MudText>
+    }
+    <MudButton Href="" Variant="Variant.Filled" Color="Color.Primary">Back to home</MudButton>
+</MudStack>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string? RequestId { get; set; }
+
+    protected override void OnInitialized() =>
+        RequestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+}
