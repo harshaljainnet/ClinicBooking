@@ -29,11 +29,16 @@ public class BookingService(
 {
     private DateTime Now => clock.GetLocalNow().DateTime;
 
+    private DateOnly LastBookableDay => ClinicSchedule.LastBookableDay(DateOnly.FromDateTime(Now));
+
     public async Task<BookingOutcome> BookAsync(int doctorId, int patientId, DateTime startsAt, string? reason, CancellationToken ct)
     {
         // Cheap checks first, before calling other services.
         if (startsAt <= Now)
             return Fail(BookingError.InvalidSlot, "The appointment must be in the future.");
+        if (DateOnly.FromDateTime(startsAt) > LastBookableDay)
+            return Fail(BookingError.InvalidSlot,
+                $"Appointments can be booked up to {ClinicSchedule.MaxDaysAhead} days ahead.");
         if (!ClinicSchedule.IsValidSlot(startsAt))
             return Fail(BookingError.InvalidSlot,
                 $"Appointments are every {ClinicSchedule.SlotMinutes} minutes, {ClinicSchedule.Opens:HH:mm} to {ClinicSchedule.Closes:HH:mm}, Monday to Friday.");
@@ -89,9 +94,11 @@ public class BookingService(
         return new CancelOutcome(appointment);
     }
 
-    /// <summary>The free slot start times of a doctor on a day. Past slots and slots already booked are left out.</summary>
+    /// <summary>The free slot start times of a doctor on a day. Past slots, booked slots and days too far ahead are left out.</summary>
     public async Task<List<DateTime>> GetFreeSlotsAsync(int doctorId, DateOnly day, CancellationToken ct)
     {
+        if (day > LastBookableDay) return [];
+
         var taken = await db.Appointments
             .Where(a => a.DoctorId == doctorId && a.Status != AppointmentStatus.Cancelled
                         && a.StartsAt >= day.ToDateTime(TimeOnly.MinValue) && a.StartsAt < day.AddDays(1).ToDateTime(TimeOnly.MinValue))

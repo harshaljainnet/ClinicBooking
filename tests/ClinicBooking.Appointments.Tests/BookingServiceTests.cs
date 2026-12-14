@@ -63,7 +63,30 @@ public class BookingServiceTests : IDisposable
         Assert.Empty(_f.Db.Appointments);
     }
 
-    // ---- booking: doctors and patients ----
+    // ---- booking: how far ahead ("now" is 1 December 2026, so day 90 is 1 March 2027) ----
+
+    [Theory]
+    [InlineData("2027-03-01T09:00:00")] // day 90, earlier in the day than "now"
+    [InlineData("2027-03-01T16:30:00")] // day 90, last slot
+    public async Task A_slot_on_the_last_bookable_day_is_accepted(string startsAt)
+    {
+        var outcome = await _f.BookAsync(1, 1, DateTime.Parse(startsAt));
+
+        Assert.True(outcome.Succeeded);
+    }
+
+    [Theory]
+    [InlineData("2027-03-02T09:00:00")] // day 91
+    [InlineData("2027-12-01T10:00:00")] // a year ahead
+    public async Task A_slot_more_than_90_days_ahead_is_rejected(string startsAt)
+    {
+        var outcome = await _f.BookAsync(1, 1, DateTime.Parse(startsAt));
+
+        Assert.Equal(BookingError.InvalidSlot, outcome.Error);
+        Assert.Equal("Appointments can be booked up to 90 days ahead.", outcome.Message);
+        Assert.Empty(_f.Db.Appointments);
+    }
+
 
     [Fact]
     public async Task An_unknown_doctor_is_rejected()
@@ -206,6 +229,16 @@ public class BookingServiceTests : IDisposable
         var free = await _f.Service.GetFreeSlotsAsync(1, new DateOnly(2026, 12, 5), CancellationToken.None);
 
         Assert.Empty(free);
+    }
+
+    [Fact]
+    public async Task Free_slots_are_offered_up_to_90_days_ahead_and_not_beyond()
+    {
+        var lastDay = await _f.Service.GetFreeSlotsAsync(1, new DateOnly(2027, 3, 1), CancellationToken.None);
+        var dayAfter = await _f.Service.GetFreeSlotsAsync(1, new DateOnly(2027, 3, 2), CancellationToken.None);
+
+        Assert.Equal(16, lastDay.Count);
+        Assert.Empty(dayAfter);
     }
 
     // ---- counting, used to protect doctors and patients from being deleted ----
