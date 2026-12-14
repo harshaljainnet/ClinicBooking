@@ -8,6 +8,7 @@ This is an early base version that will keep growing.
 
 ## Commands
 ```powershell
+.\database\set-connection.ps1   # once per machine: saves the connection string in user secrets (LocalDB unless -ConnectionString)
 .\start.ps1     # stops running apps, builds, starts the 3 APIs and the Web app
 .\stop.ps1      # stops them (running apps lock files and break a build)
 dotnet build --nologo --verbosity quiet
@@ -47,7 +48,7 @@ Ports (https): Web 7100, Doctors 7101, Patients 7102, Appointments 7103.
 - Add or update tests when booking rules change. Tests use in-memory SQLite and a fixed clock (`TestSupport.cs`).
 - Before saying a task is done, build and run the tests, and report failures as they are.
 - Ask before adding a NuGet package, running `03-reset.sql`, committing or pushing.
-- Never commit secrets or a personal connection string.
+- Never commit secrets or a connection string. APIs read it from user secrets (Development) or `ConnectionStrings__ClinicBooking`; keep it out of `appsettings*.json`.
 
 ## Keeping this file useful
 Update it when a command, rule or structure changes. Keep it short, since it loads into every session: only add what is needed often and is not obvious from the code.

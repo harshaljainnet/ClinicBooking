@@ -6,8 +6,16 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var connectionString = builder.Configuration.GetConnectionString("ClinicBooking");
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    throw new InvalidOperationException(
+        "Connection string 'ClinicBooking' is not configured. For development run database/set-connection.ps1; " +
+        "elsewhere set the ConnectionStrings__ClinicBooking environment variable.");
+}
+
 builder.Services.AddDbContext<AppointmentsDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("ClinicBooking")));
+    options.UseSqlServer(connectionString));
 
 // Doctors and patients belong to other services; we only ask them whether a record exists.
 var timeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Services:TimeoutSeconds", 5));

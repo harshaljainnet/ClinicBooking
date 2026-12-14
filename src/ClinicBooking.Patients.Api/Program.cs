@@ -4,8 +4,16 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var connectionString = builder.Configuration.GetConnectionString("ClinicBooking");
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    throw new InvalidOperationException(
+        "Connection string 'ClinicBooking' is not configured. For development run database/set-connection.ps1; " +
+        "elsewhere set the ConnectionStrings__ClinicBooking environment variable.");
+}
+
 builder.Services.AddDbContext<PatientsDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("ClinicBooking")));
+    options.UseSqlServer(connectionString));
 
 // Before deleting a patient we ask the Appointments service whether they still have bookings.
 builder.Services.AddHttpClient<IAppointmentsClient, AppointmentsClient>(c =>
