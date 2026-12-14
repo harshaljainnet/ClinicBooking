@@ -5,19 +5,31 @@ namespace ClinicBooking.Appointments.Infrastructure;
 
 public class AppointmentsDbContext(DbContextOptions<AppointmentsDbContext> options) : DbContext(options)
 {
+    public const string Schema = "appointments";
+
     public DbSet<Appointment> Appointments => Set<Appointment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        // The tables are created by the scripts in /database, so this mapping must match them.
+        // The schema comes from the migrations: after changing this mapping, add a migration.
         modelBuilder.Entity<Appointment>(e =>
         {
-            e.ToTable("Appointments", "appointments");
+            // The SQL below is kept plain so that SQL Server and SQLite (used by the tests) both accept it.
+            e.ToTable("Appointments", Schema, t => t.HasCheckConstraint(
+                "CK_Appointments_Status", "[Status] IN ('Scheduled', 'Completed', 'Cancelled')"));
             e.Property(a => a.DoctorName).HasMaxLength(200);
             e.Property(a => a.PatientName).HasMaxLength(200);
             e.Property(a => a.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(a => a.Reason).HasMaxLength(500);
+            e.Property(a => a.StartsAt).HasPrecision(0);
             e.Ignore(a => a.EndsAt);
+
+            // A doctor or a patient can have only one active appointment per time slot,
+            // even when two bookings arrive together.
+            e.HasIndex(a => new { a.DoctorId, a.StartsAt }, "UX_Appointments_Doctor_Slot")
+                .IsUnique().HasFilter("[Status] <> 'Cancelled'");
+            e.HasIndex(a => new { a.PatientId, a.StartsAt }, "UX_Appointments_Patient_Slot")
+                .IsUnique().HasFilter("[Status] <> 'Cancelled'");
         });
     }
 }

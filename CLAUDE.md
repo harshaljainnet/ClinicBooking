@@ -9,13 +9,17 @@ This is an early base version that will keep growing.
 ## Commands
 ```powershell
 .\database\set-connection.ps1   # once per machine: saves the connection string in user secrets (LocalDB unless -ConnectionString)
+.\database\update.ps1   # creates the database and applies migrations (start.ps1 runs it too)
 .\start.ps1     # stops running apps, builds, starts the 3 APIs and the Web app
 .\stop.ps1      # stops them (running apps lock files and break a build)
 dotnet build --nologo --verbosity quiet
 dotnet test --nologo --verbosity quiet
 
-# create and seed the database; use 03-reset.sql + 02-seed.sql to reset (deletes all data)
-sqlcmd -S "(localdb)\MSSQLLocalDB" -b -i database/01-create.sql -i database/02-seed.sql
+# seed an empty database; use 03-reset.sql + 02-seed.sql to reset (deletes all data)
+sqlcmd -S "(localdb)\MSSQLLocalDB" -b -i database/02-seed.sql
+
+# new migration for one service (run `dotnet tool restore` once first)
+dotnet ef migrations add <Name> --project src/ClinicBooking.<Service>.Infrastructure --startup-project src/ClinicBooking.<Service>.Api
 ```
 Ports (https): Web 7100, Doctors 7101, Patients 7102, Appointments 7103.
 
@@ -23,12 +27,12 @@ Ports (https): Web 7100, Doctors 7101, Patients 7102, Appointments 7103.
 - `src/ClinicBooking.<Service>.{Api,Domain,Infrastructure}` for Doctors, Patients, Appointments
 - `src/ClinicBooking.Web`: UI (`Components/Pages`), typed API clients (`Services`), UI models (`Models`)
 - `tests/ClinicBooking.Appointments.Tests`: schedule and booking rules
-- `database/`: SQL scripts
+- `database/`: update (migrations), seed and reset scripts
 
 ## Architecture rules
 - One database `ClinicBooking`, one schema per service. A service never reads another service's tables and has no foreign keys to them. It calls the other API over HTTP.
 - Services share no code projects. The Web app talks only to the APIs and has its own models.
-- No EF migrations. A schema change means editing `database/01-create.sql` (must stay safe to re-run, including on an existing database), the DbContext mapping, and `02-seed.sql` / `03-reset.sql` if affected.
+- EF Core migrations own the schema, one set per service. A schema change means editing the DbContext mapping, adding a migration, and updating `02-seed.sql` / `03-reset.sql` if affected. Filter and check SQL must also work on SQLite (tests).
 - If a required service is down, return a clear 503 and change nothing.
 - Appointments stores copies of doctor and patient names.
 

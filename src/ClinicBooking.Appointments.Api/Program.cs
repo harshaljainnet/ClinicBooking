@@ -15,7 +15,8 @@ if (string.IsNullOrWhiteSpace(connectionString))
 }
 
 builder.Services.AddDbContext<AppointmentsDbContext>(options =>
-    options.UseSqlServer(connectionString));
+    options.UseSqlServer(connectionString, sql =>
+        sql.MigrationsHistoryTable("__EFMigrationsHistory", AppointmentsDbContext.Schema)));
 
 // Doctors and patients belong to other services; we only ask them whether a record exists.
 var timeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Services:TimeoutSeconds", 5));

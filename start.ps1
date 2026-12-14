@@ -9,6 +9,9 @@ $root = $PSScriptRoot
 dotnet build "$root\ClinicBooking.sln" --nologo --verbosity quiet
 if ($LASTEXITCODE -ne 0) { Write-Error 'Build failed.'; exit 1 }
 
+# Applies any new migrations. Does nothing when the database is up to date.
+& "$root\database\update.ps1" -NoBuild
+
 foreach ($project in 'Doctors.Api', 'Patients.Api', 'Appointments.Api', 'Web') {
     Start-Process dotnet -WindowStyle Minimized -ArgumentList @(
         'run', '--no-build', '--launch-profile', 'https',

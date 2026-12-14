@@ -13,7 +13,8 @@ if (string.IsNullOrWhiteSpace(connectionString))
 }
 
 builder.Services.AddDbContext<DoctorsDbContext>(options =>
-    options.UseSqlServer(connectionString));
+    options.UseSqlServer(connectionString, sql =>
+        sql.MigrationsHistoryTable("__EFMigrationsHistory", DoctorsDbContext.Schema)));
 
 // Before deleting a doctor we ask the Appointments service whether they still have bookings.
 builder.Services.AddHttpClient<IAppointmentsClient, AppointmentsClient>(c =>
