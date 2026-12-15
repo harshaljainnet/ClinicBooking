@@ -12,6 +12,10 @@ public class DoctorsController(DoctorService doctors) : ControllerBase
         [FromQuery] string? search, [FromQuery] string? specialty, [FromQuery] bool? isActive, CancellationToken ct) =>
         await doctors.ListAsync(new DoctorFilter(search, specialty, isActive), ct);
 
+    /// <summary>The turned-on specialties and qualifications a doctor can be given.</summary>
+    [HttpGet("options")]
+    public async Task<ActionResult<DoctorOptionsResponse>> GetOptions(CancellationToken ct) => await doctors.GetOptionsAsync(ct);
+
     [HttpGet("{id:int}")]
     public async Task<ActionResult<DoctorResponse>> GetById(int id, CancellationToken ct)
     {
@@ -85,6 +89,7 @@ public class DoctorsController(DoctorService doctors) : ControllerBase
             DoctorError.HasAppointments => (StatusCodes.Status409Conflict, "Doctor has appointments"),
             DoctorError.AppointmentsUnavailable => (StatusCodes.Status503ServiceUnavailable, "Service unavailable"),
             DoctorError.InvalidDates => (StatusCodes.Status422UnprocessableEntity, "Dates not accepted"),
+            DoctorError.InvalidOption => (StatusCodes.Status422UnprocessableEntity, "Value not accepted"),
             _ => (StatusCodes.Status409Conflict, "Could not be saved")
         };
         return Problem(statusCode: status, title: title, detail: message);

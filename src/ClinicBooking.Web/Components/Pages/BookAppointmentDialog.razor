@@ -121,7 +121,7 @@
     private Task<IEnumerable<PatientDto>> SearchPatients(string? text, CancellationToken ct) =>
         Task.FromResult(_patients.Where(p => string.IsNullOrWhiteSpace(text)
             || p.FullName.Contains(text, StringComparison.OrdinalIgnoreCase)
-            || p.Email.Contains(text, StringComparison.OrdinalIgnoreCase)));
+            || (p.Email?.Contains(text, StringComparison.OrdinalIgnoreCase) ?? false)));
 
     private async Task OnDoctorChanged(DoctorDto doctor)
     {

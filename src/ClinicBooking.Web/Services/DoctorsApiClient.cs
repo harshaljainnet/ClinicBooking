@@ -8,6 +8,9 @@ public sealed class DoctorsApiClient(HttpClient http) : ApiClientBase(http, "Doc
     public Task<ApiResult<List<DoctorDto>>> GetAllAsync() =>
         SendAsync<List<DoctorDto>>(() => Http.GetAsync("api/doctors"));
 
+    public Task<ApiResult<DoctorOptionsDto>> GetOptionsAsync() =>
+        SendAsync<DoctorOptionsDto>(() => Http.GetAsync("api/doctors/options"));
+
     public Task<ApiResult<DoctorDto>> CreateAsync(DoctorForm form) =>
         SendAsync<DoctorDto>(() => Http.PostAsJsonAsync("api/doctors", form));
 

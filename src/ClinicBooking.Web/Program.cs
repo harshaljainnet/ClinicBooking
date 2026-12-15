@@ -20,6 +20,7 @@ void AddApiClient<TClient>(string name) where TClient : ApiClientBase
     });
 
 AddApiClient<DoctorsApiClient>("Doctors");
+AddApiClient<MasterDataApiClient>("Doctors");
 AddApiClient<PatientsApiClient>("Patients");
 AddApiClient<AppointmentsApiClient>("Appointments");
 

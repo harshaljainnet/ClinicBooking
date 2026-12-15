@@ -16,16 +16,25 @@
                     <MudTextField @bind-Value="Form.LastName" For="() => Form.LastName" Label="Last name" Variant="Variant.Outlined" Margin="Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12">
-                    <MudAutocomplete T="string" @bind-Value="Form.Specialty" For="() => Form.Specialty" Label="Specialty"
-                                     SearchFunc="SearchSpecialties" CoerceText="false" CoerceValue="true"
-                                     Variant="Variant.Outlined" Margin="Margin.Dense" ResetValueOnEmptyText />
+                    <MudSelect T="string" @bind-Value="Form.Specialty" For="() => Form.Specialty" Label="Specialty"
+                               Variant="Variant.Outlined" Margin="Margin.Dense">
+                        @foreach (var specialty in Choices(_options?.Specialties, Form.Specialty))
+                        {
+                            <MudSelectItem T="string" Value="@specialty">@specialty</MudSelectItem>
+                        }
+                    </MudSelect>
                 </MudItem>
                 <MudItem xs="12">
-                    <MudTextField @bind-Value="Form.Qualification" For="() => Form.Qualification" Label="Qualification" HelperText="For example: MBBS, MD (Cardiology)"
-                                  Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudSelect T="string" @bind-Value="Form.Qualification" For="() => Form.Qualification" Label="Qualification"
+                               Variant="Variant.Outlined" Margin="Margin.Dense">
+                        @foreach (var qualification in Choices(_options?.Qualifications, Form.Qualification))
+                        {
+                            <MudSelectItem T="string" Value="@qualification">@qualification</MudSelectItem>
+                        }
+                    </MudSelect>
                 </MudItem>
                 <MudItem xs="12" sm="6">
-                    <MudTextField @bind-Value="Form.Email" For="() => Form.Email" Label="Email" InputType="InputType.Email" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudTextField @bind-Value="Form.Email" For="() => Form.Email" Label="Email (optional)" InputType="InputType.Email" Variant="Variant.Outlined" Margin="Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6">
                     <MudTextField @bind-Value="Form.Phone" For="() => Form.Phone" Label="Phone (optional)" InputType="InputType.Telephone" Variant="Variant.Outlined" Margin="Margin.Dense" />
@@ -56,13 +65,23 @@
 
     [Parameter] public int? DoctorId { get; set; }
     [Parameter] public DoctorForm Form { get; set; } = new();
-    [Parameter] public List<string> KnownSpecialties { get; set; } = [];
 
+    private DoctorOptionsDto? _options;
     private bool _saving;
     private string? _error;
 
-    private Task<IEnumerable<string>> SearchSpecialties(string? text, CancellationToken ct) =>
-        Task.FromResult(KnownSpecialties.Where(s => string.IsNullOrEmpty(text) || s.Contains(text, StringComparison.OrdinalIgnoreCase)));
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await DoctorsApi.GetOptionsAsync();
+        if (result.Succeeded)
+            _options = result.Value;
+        else
+            _error = result.Error;
+    }
+
+    // Keeps the doctor's current value selectable even when it is not in the list.
+    private static IEnumerable<string> Choices(List<string>? options, string current) =>
+        options is null ? [] : string.IsNullOrEmpty(current) || options.Contains(current) ? options : options.Prepend(current);
 
     private async Task SaveAsync()
     {

@@ -10,7 +10,7 @@ public record DoctorResponse(
     string LastName,
     string Specialty,
     string Qualification,
-    string Email,
+    string? Email,
     string? Phone,
     int YearsOfExperience,
     decimal ConsultationFee,
@@ -34,8 +34,15 @@ public class DoctorRequest
     [Required, StringLength(200)]
     public string Qualification { get; set; } = "";
 
-    [Required, EmailAddress, StringLength(200)]
-    public string Email { get; set; } = "";
+    private string? _email;
+
+    /// <summary>Optional. A blank value counts as no email.</summary>
+    [EmailAddress, StringLength(200)]
+    public string? Email
+    {
+        get => _email;
+        set => _email = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
 
     [Phone, StringLength(30)]
     public string? Phone { get; set; }
@@ -58,4 +65,7 @@ public class AddLeaveRequest
 }
 
 /// <summary>Filters for listing doctors. A null value does not filter.</summary>
+/// <summary>The choices for the specialty and qualification drop-downs.</summary>
+public record DoctorOptionsResponse(IReadOnlyList<string> Specialties, IReadOnlyList<string> Qualifications);
+
 public record DoctorFilter(string? Search, string? Specialty, bool? IsActive);

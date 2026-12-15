@@ -7,7 +7,7 @@ public class Doctor
     public required string LastName { get; set; }
     public required string Specialty { get; set; }
     public required string Qualification { get; set; }
-    public required string Email { get; set; }
+    public string? Email { get; set; }
     public string? Phone { get; set; }
     public int YearsOfExperience { get; set; }
     public decimal ConsultationFee { get; set; }

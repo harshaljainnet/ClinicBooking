@@ -3,7 +3,7 @@ using ClinicBooking.Doctors.Domain;
 namespace ClinicBooking.Doctors.Application;
 
 /// <summary>The rules for doctors and their leave days.</summary>
-public class DoctorService(IDoctorRepository doctors, IAppointmentsClient appointments, TimeProvider clock)
+public class DoctorService(IDoctorRepository doctors, IMasterDataRepository masterData, IAppointmentsClient appointments, TimeProvider clock)
 {
     /// <summary>Leave can be entered as far ahead as appointments can be booked.</summary>
     public const int MaxLeaveDaysAhead = 90;
@@ -16,12 +16,19 @@ public class DoctorService(IDoctorRepository doctors, IAppointmentsClient appoin
     public async Task<DoctorResponse?> GetAsync(int id, CancellationToken ct) =>
         await doctors.GetAsync(id, ct) is { } doctor ? DoctorResponse.From(doctor) : null;
 
+    /// <summary>The turned-on specialties and qualifications.</summary>
+    public async Task<DoctorOptionsResponse> GetOptionsAsync(CancellationToken ct) =>
+        new(await masterData.ActiveNamesAsync(MasterKind.Specialty, ct), await masterData.ActiveNamesAsync(MasterKind.Qualification, ct));
+
     public async Task<DoctorOutcome<DoctorResponse>> CreateAsync(DoctorRequest request, CancellationToken ct)
     {
-        if (await doctors.EmailInUseAsync(request.Email.Trim(), excludeId: null, ct))
+        if (await OptionProblemAsync(request, current: null, ct) is { } problem)
+            return InvalidOption(problem);
+
+        if (request.Email is not null && await doctors.EmailInUseAsync(request.Email, excludeId: null, ct))
             return EmailInUse();
 
-        var doctor = new Doctor { FirstName = "", LastName = "", Specialty = "", Qualification = "", Email = "" };
+        var doctor = new Doctor { FirstName = "", LastName = "", Specialty = "", Qualification = "" };
         Apply(doctor, request);
         try
         {
@@ -40,7 +47,10 @@ public class DoctorService(IDoctorRepository doctors, IAppointmentsClient appoin
         var doctor = await doctors.GetForUpdateAsync(id, ct);
         if (doctor is null) return NotFound<DoctorResponse>();
 
-        if (await doctors.EmailInUseAsync(request.Email.Trim(), excludeId: id, ct))
+        if (await OptionProblemAsync(request, doctor, ct) is { } problem)
+            return InvalidOption(problem);
+
+        if (request.Email is not null && await doctors.EmailInUseAsync(request.Email, excludeId: id, ct))
             return EmailInUse();
 
         Apply(doctor, request);
@@ -131,6 +141,22 @@ public class DoctorService(IDoctorRepository doctors, IAppointmentsClient appoin
     private static DoctorOutcome<DoctorResponse> EmailInUse() =>
         new(null, DoctorError.EmailInUse, "Another doctor already uses this email address.");
 
+    // A value the doctor already has stays valid, so an older record can still be edited.
+    private async Task<string?> OptionProblemAsync(DoctorRequest request, Doctor? current, CancellationToken ct)
+    {
+        var specialty = request.Specialty.Trim();
+        if (specialty != current?.Specialty && !await masterData.IsActiveNameAsync(MasterKind.Specialty, specialty, ct))
+            return "Please choose a specialty from the list.";
+
+        var qualification = request.Qualification.Trim();
+        if (qualification != current?.Qualification && !await masterData.IsActiveNameAsync(MasterKind.Qualification, qualification, ct))
+            return "Please choose a qualification from the list.";
+
+        return null;
+    }
+
+    private static DoctorOutcome<DoctorResponse> InvalidOption(string message) => new(null, DoctorError.InvalidOption, message);
+
     private static DoctorOutcome<List<DateOnly>> InvalidDates(string message) => new(null, DoctorError.InvalidDates, message);
 
     private static void Apply(Doctor doctor, DoctorRequest r)
@@ -139,7 +165,7 @@ public class DoctorService(IDoctorRepository doctors, IAppointmentsClient appoin
         doctor.LastName = r.LastName.Trim();
         doctor.Specialty = r.Specialty.Trim();
         doctor.Qualification = r.Qualification.Trim();
-        doctor.Email = r.Email.Trim();
+        doctor.Email = r.Email;
         doctor.Phone = string.IsNullOrWhiteSpace(r.Phone) ? null : r.Phone.Trim();
         doctor.YearsOfExperience = r.YearsOfExperience;
         doctor.ConsultationFee = r.ConsultationFee;

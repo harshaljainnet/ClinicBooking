@@ -8,7 +8,7 @@ public record DoctorDto(
     string LastName,
     string Specialty,
     string Qualification,
-    string Email,
+    string? Email,
     string? Phone,
     int YearsOfExperience,
     decimal ConsultationFee,
@@ -30,6 +30,9 @@ public record DoctorDto(
     };
 }
 
+/// <summary>The choices for the specialty and qualification drop-downs.</summary>
+public record DoctorOptionsDto(List<string> Specialties, List<string> Qualifications);
+
 /// <summary>Add/edit form. The rules mirror the API so most mistakes are caught before a request is sent.</summary>
 public class DoctorForm
 {
@@ -45,8 +48,15 @@ public class DoctorForm
     [Required, StringLength(200)]
     public string Qualification { get; set; } = "";
 
-    [Required, EmailAddress, StringLength(200)]
-    public string Email { get; set; } = "";
+    private string? _email;
+
+    /// <summary>Optional. A blank value counts as no email.</summary>
+    [EmailAddress, StringLength(200)]
+    public string? Email
+    {
+        get => _email;
+        set => _email = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
 
     [Phone, StringLength(30)]
     public string? Phone { get; set; }

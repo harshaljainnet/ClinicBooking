@@ -1,0 +1,51 @@
+@inject MasterDataApiClient MasterApi
+
+<EditForm Model="Form" OnValidSubmit="SaveAsync">
+    <DataAnnotationsValidator />
+    <MudDialog>
+        <DialogContent>
+            @if (_error is not null)
+            {
+                <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+            }
+            <MudTextField @bind-Value="Form.Name" For="() => Form.Name" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Disabled="!CanRename" HelperText="@(CanRename ? null : "Doctors have this value, so it cannot be renamed.")" />
+            <MudSwitch T="bool" @bind-Value="Form.IsActive" Label="On (offered when adding a doctor)" Color="Color.Primary" Class="mt-2" />
+        </DialogContent>
+        <DialogActions>
+            <MudButton OnClick="() => Dialog.Cancel()" Disabled="_saving">Cancel</MudButton>
+            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Disabled="_saving">
+                @(_saving ? "Saving..." : "Save")
+            </MudButton>
+        </DialogActions>
+    </MudDialog>
+</EditForm>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+
+    [Parameter] public string Path { get; set; } = "";
+    [Parameter] public int? ItemId { get; set; }
+    [Parameter] public MasterItemForm Form { get; set; } = new();
+    [Parameter] public bool CanRename { get; set; } = true;
+
+    private bool _saving;
+    private string? _error;
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _error = null;
+
+        var result = ItemId is { } id
+            ? await MasterApi.UpdateAsync(Path, id, Form)
+            : await MasterApi.CreateAsync(Path, Form);
+
+        _saving = false;
+
+        if (result.Succeeded)
+            Dialog.Close(DialogResult.Ok(true));
+        else
+            _error = result.Error;
+    }
+}

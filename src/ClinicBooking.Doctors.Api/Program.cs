@@ -25,7 +25,9 @@ builder.Services.AddHttpClient<IAppointmentsClient, AppointmentsClient>(c =>
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IDoctorRepository, DoctorRepository>();
+builder.Services.AddScoped<IMasterDataRepository, MasterDataRepository>();
 builder.Services.AddScoped<DoctorService>();
+builder.Services.AddScoped<MasterDataService>();
 
 builder.Services.AddProblemDetails();
 builder.Services.AddControllers();

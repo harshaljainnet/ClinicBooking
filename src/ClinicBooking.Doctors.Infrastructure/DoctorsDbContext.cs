@@ -9,6 +9,22 @@ public class DoctorsDbContext(DbContextOptions<DoctorsDbContext> options) : DbCo
 
     public DbSet<Doctor> Doctors => Set<Doctor>();
     public DbSet<DoctorLeave> Leaves => Set<DoctorLeave>();
+    public DbSet<Specialty> Specialties => Set<Specialty>();
+    public DbSet<Qualification> Qualifications => Set<Qualification>();
+
+    private static readonly string[] StartingSpecialties =
+    [
+        "Cardiology", "Dentistry", "Dermatology", "ENT", "General Practice", "Gynecology",
+        "Neurology", "Ophthalmology", "Orthopedics", "Pediatrics", "Physiotherapy", "Psychiatry"
+    ];
+
+    private static readonly string[] StartingQualifications =
+    [
+        "MBBS", "MBBS, MD (Dermatology)", "MBBS, MD (Family Medicine)", "MBBS, MD (General Medicine)",
+        "MBBS, MD (Pediatrics)", "MBBS, MD (Psychiatry)", "MBBS, MD, DM (Cardiology)", "MBBS, MD, DM (Neurology)",
+        "MBBS, MD, DM (Paediatrics)", "MBBS, MS (ENT)", "MBBS, MS (Obstetrics and Gynaecology)",
+        "MBBS, MS (Ophthalmology)", "MBBS, MS (Orthopedics)", "BDS", "BDS, MDS", "BPT", "BPT, MPT"
+    ];
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -24,7 +40,25 @@ public class DoctorsDbContext(DbContextOptions<DoctorsDbContext> options) : DbCo
             e.Property(d => d.Phone).HasMaxLength(30);
             e.Property(d => d.ConsultationFee).HasPrecision(10, 2);
             e.Property(d => d.IsActive).HasDefaultValue(true);
-            e.HasIndex(d => d.Email, "UQ_Doctors_Email").IsUnique();
+            // Many doctors may have no email; the ones that have one must differ.
+            e.HasIndex(d => d.Email, "UQ_Doctors_Email").IsUnique().HasFilter("[Email] IS NOT NULL");
+        });
+
+        // Starting lists. "Delete all data" leaves them alone; they are not patient or doctor records.
+        modelBuilder.Entity<Specialty>(e =>
+        {
+            e.ToTable("Specialties", Schema);
+            e.Property(s => s.Name).HasMaxLength(Specialty.MaxNameLength);
+            e.HasIndex(s => s.Name, "UQ_Specialties_Name").IsUnique();
+            e.HasData(StartingSpecialties.Select((name, i) => new Specialty { Id = i + 1, Name = name }));
+        });
+
+        modelBuilder.Entity<Qualification>(e =>
+        {
+            e.ToTable("Qualifications", Schema);
+            e.Property(q => q.Name).HasMaxLength(Qualification.MaxNameLength);
+            e.HasIndex(q => q.Name, "UQ_Qualifications_Name").IsUnique();
+            e.HasData(StartingQualifications.Select((name, i) => new Qualification { Id = i + 1, Name = name }));
         });
 
         modelBuilder.Entity<DoctorLeave>(e =>

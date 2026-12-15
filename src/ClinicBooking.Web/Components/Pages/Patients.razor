@@ -60,7 +60,7 @@ else
             <MudTd DataLabel="Date of birth">@context.DateOfBirth.ToString("dd MMM yyyy") (@context.Age)</MudTd>
             <MudTd DataLabel="Gender">@context.Gender</MudTd>
             <MudTd DataLabel="Contact">
-                @context.Email
+                @(string.IsNullOrEmpty(context.Email) ? "—" : context.Email)
                 @if (!string.IsNullOrEmpty(context.Phone))
                 {
                     <MudText Typo="Typo.caption" Color="Color.Secondary">@context.Phone</MudText>
@@ -120,7 +120,7 @@ else
     private bool Matches(PatientDto p) =>
         (string.IsNullOrWhiteSpace(_search)
             || p.FullName.Contains(_search, StringComparison.OrdinalIgnoreCase)
-            || p.Email.Contains(_search, StringComparison.OrdinalIgnoreCase))
+            || (p.Email?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false))
         && (_gender is null || p.Gender == _gender);
 
     private async Task OpenDialogAsync(PatientDto? patient)

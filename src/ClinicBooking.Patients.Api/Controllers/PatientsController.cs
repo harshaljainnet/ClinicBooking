@@ -17,7 +17,7 @@ public class PatientsController(PatientsDbContext db, IAppointmentsClient appoin
         var query = db.Patients.AsNoTracking();
 
         if (!string.IsNullOrWhiteSpace(search))
-            query = query.Where(p => (p.FirstName + " " + p.LastName).Contains(search) || p.Email.Contains(search));
+            query = query.Where(p => (p.FirstName + " " + p.LastName).Contains(search) || (p.Email != null && p.Email.Contains(search)));
 
         var patients = await query.OrderBy(p => p.LastName).ThenBy(p => p.FirstName).ToListAsync(ct);
         return patients.Select(ToResponse).ToList();
@@ -33,10 +33,10 @@ public class PatientsController(PatientsDbContext db, IAppointmentsClient appoin
     [HttpPost]
     public async Task<ActionResult<PatientResponse>> Create(PatientRequest request, CancellationToken ct)
     {
-        if (await EmailInUse(request.Email, excludeId: null, ct))
+        if (request.Email is not null && await EmailInUse(request.Email, excludeId: null, ct))
             return EmailConflict();
 
-        var patient = new Patient { FirstName = "", LastName = "", Email = "", Gender = "" };
+        var patient = new Patient { FirstName = "", LastName = "", Gender = "" };
         Apply(patient, request);
         db.Patients.Add(patient);
         await db.SaveChangesAsync(ct);
@@ -50,7 +50,7 @@ public class PatientsController(PatientsDbContext db, IAppointmentsClient appoin
         var patient = await db.Patients.FirstOrDefaultAsync(p => p.Id == id, ct);
         if (patient is null) return NotFound();
 
-        if (await EmailInUse(request.Email, excludeId: id, ct))
+        if (request.Email is not null && await EmailInUse(request.Email, excludeId: id, ct))
             return EmailConflict();
 
         Apply(patient, request);
@@ -98,7 +98,7 @@ public class PatientsController(PatientsDbContext db, IAppointmentsClient appoin
     {
         patient.FirstName = r.FirstName.Trim();
         patient.LastName = r.LastName.Trim();
-        patient.Email = r.Email.Trim();
+        patient.Email = r.Email;
         patient.Phone = string.IsNullOrWhiteSpace(r.Phone) ? null : r.Phone.Trim();
         patient.DateOfBirth = r.DateOfBirth;
         patient.Gender = r.Gender;

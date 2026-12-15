@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using ClinicBooking.Doctors.Application;
 using ClinicBooking.Doctors.Infrastructure;
 using Microsoft.Data.Sqlite;
@@ -21,7 +22,7 @@ public sealed class DoctorServiceTests : IDisposable
         _connection.Open();
         _db = new DoctorsDbContext(new DbContextOptionsBuilder<DoctorsDbContext>().UseSqlite(_connection).Options);
         _db.Database.EnsureCreated();
-        _service = new DoctorService(new DoctorRepository(_db), _appointments, new FixedClock());
+        _service = new DoctorService(new DoctorRepository(_db), new MasterDataRepository(_db), _appointments, new FixedClock());
     }
 
     public void Dispose()
@@ -141,10 +142,115 @@ public sealed class DoctorServiceTests : IDisposable
         Assert.False(await _db.Leaves.AnyAsync());
     }
 
-    private async Task<int> AddDoctorAsync(string email = "ravi@dummyclinicappdemo.com") =>
+    [Theory]
+    [InlineData("Astrology", "MBBS", "specialty")]
+    [InlineData("Cardiology", "Self taught", "qualification")]
+    public async Task A_value_outside_the_list_is_refused(string specialty, string qualification, string field)
+    {
+        var request = Request("asha@dummyclinicappdemo.com");
+        request.Specialty = specialty;
+        request.Qualification = qualification;
+
+        var outcome = await _service.CreateAsync(request, None);
+
+        Assert.Equal(DoctorError.InvalidOption, outcome.Error);
+        Assert.Contains(field, outcome.Message);
+        Assert.False(await _db.Doctors.AnyAsync());
+    }
+
+    [Fact]
+    public async Task A_doctor_cannot_be_changed_to_a_value_outside_the_list()
+    {
+        var id = await AddDoctorAsync();
+        var request = Request("ravi@dummyclinicappdemo.com");
+        request.Specialty = "Astrology";
+
+        Assert.Equal(DoctorError.InvalidOption, (await _service.UpdateAsync(id, request, None)).Error);
+        Assert.Equal("Cardiology", (await _service.GetAsync(id, None))!.Specialty);
+    }
+
+    [Fact]
+    public async Task An_older_value_outside_the_list_can_be_kept_when_editing()
+    {
+        var id = await AddDoctorAsync();
+        await _db.Doctors.ExecuteUpdateAsync(u => u.SetProperty(d => d.Qualification, "MBBS, FRCS"));
+        _db.ChangeTracker.Clear();
+        var request = Request("ravi@dummyclinicappdemo.com");
+        request.Qualification = "MBBS, FRCS";
+        request.ConsultationFee = 900;
+
+        Assert.True((await _service.UpdateAsync(id, request, None)).Succeeded);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task A_doctor_can_be_added_without_an_email(string? email)
+    {
+        var id = await AddDoctorAsync(email);
+
+        Assert.Null((await _service.GetAsync(id, None))!.Email);
+    }
+
+    [Fact]
+    public async Task Several_doctors_can_be_without_an_email()
+    {
+        await AddDoctorAsync(null);
+        await AddDoctorAsync("");
+
+        Assert.Equal(2, (await _service.ListAsync(new DoctorFilter(null, null, null), None)).Count(d => d.Email is null));
+    }
+
+    [Fact]
+    public async Task An_email_that_is_given_must_still_be_unique_even_with_extra_spaces_or_case()
+    {
+        await AddDoctorAsync("asha@dummyclinicappdemo.com");
+        await AddDoctorAsync(null);
+
+        Assert.Equal(DoctorError.EmailInUse, (await _service.CreateAsync(Request("  asha@dummyclinicappdemo.com "), None)).Error);
+    }
+
+    [Fact]
+    public async Task The_email_can_be_removed_and_added_again_when_editing()
+    {
+        var id = await AddDoctorAsync("ravi@dummyclinicappdemo.com");
+        await AddDoctorAsync(null);
+
+        Assert.True((await _service.UpdateAsync(id, Request(null), None)).Succeeded);
+        Assert.Null((await _service.GetAsync(id, None))!.Email);
+
+        Assert.True((await _service.UpdateAsync(id, Request("new@dummyclinicappdemo.com"), None)).Succeeded);
+        Assert.Equal("new@dummyclinicappdemo.com", (await _service.GetAsync(id, None))!.Email);
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("", true)]
+    [InlineData("asha@dummyclinicappdemo.com", true)]
+    [InlineData("not-an-email", false)]
+    public void The_request_accepts_a_blank_or_valid_email_only(string? email, bool valid)
+    {
+        var request = Request(email);
+
+        var ok = Validator.TryValidateObject(request, new ValidationContext(request), [], validateAllProperties: true);
+
+        Assert.Equal(valid, ok);
+    }
+
+    [Fact]
+    public async Task The_options_are_offered_for_both_drop_downs()
+    {
+        var options = await _service.GetOptionsAsync(None);
+
+        Assert.Contains("Cardiology", options.Specialties);
+        Assert.Contains("MBBS, MD, DM (Paediatrics)", options.Qualifications);
+    }
+
+    private async Task<int> AddDoctorAsync(string? email = "ravi@dummyclinicappdemo.com") =>
         (await _service.CreateAsync(Request(email), None)).Value!.Id;
 
-    private static DoctorRequest Request(string email) =>
+    private static DoctorRequest Request(string? email) =>
         new() { FirstName = "Ravi", LastName = "Kumar", Specialty = "Cardiology", Qualification = "MBBS", Email = email };
 
     private sealed class FakeAppointmentsClient : IAppointmentsClient

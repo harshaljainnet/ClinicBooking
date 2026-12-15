@@ -11,7 +11,7 @@ public record PatientDto(
     int Id,
     string FirstName,
     string LastName,
-    string Email,
+    string? Email,
     string? Phone,
     DateOnly DateOfBirth,
     string Gender,
@@ -50,8 +50,15 @@ public class PatientForm : IValidatableObject
     [Required, StringLength(100)]
     public string LastName { get; set; } = "";
 
-    [Required, EmailAddress, StringLength(200)]
-    public string Email { get; set; } = "";
+    private string? _email;
+
+    /// <summary>Optional. A blank value counts as no email.</summary>
+    [EmailAddress, StringLength(200)]
+    public string? Email
+    {
+        get => _email;
+        set => _email = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
 
     [Phone, StringLength(30)]
     public string? Phone { get; set; }

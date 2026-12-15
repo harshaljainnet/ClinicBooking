@@ -29,7 +29,8 @@ Ports (https): Web 7100, Doctors 7101, Patients 7102, Appointments 7103.
 - `src/ClinicBooking.{Appointments,Doctors}.Application`: `AppointmentService` / `DoctorService` (rules and queries), DTOs, interfaces for the repository and the other services
 - `src/ClinicBooking.Web`: UI (`Components/Pages`), typed API clients (`Services`), UI models (`Models`)
 - `tests/ClinicBooking.Appointments.Tests`: schedule, booking, reschedule and cancel rules, plus the Web booking dialog's error message
-- `tests/ClinicBooking.Doctors.Tests`: doctor and leave rules
+- `tests/ClinicBooking.Doctors.Tests`: doctor, leave and master data rules
+- `tests/ClinicBooking.Patients.Tests`: patient email rules
 - `database/`: update (migrations), seed and reset scripts
 
 ## Architecture rules
@@ -47,6 +48,8 @@ Ports (https): Web 7100, Doctors 7101, Patients 7102, Appointments 7103.
 - Web API calls go through `ApiClientBase.SendAsync` and return `ApiResult`, so pages never crash.
 - Read-only queries use `AsNoTracking()`. Pass `CancellationToken` through.
 - Appointment times are local clinic time. Get "now" from the injected `TimeProvider`, not `DateTime.Now`, in booking logic.
+- Email is optional for doctors and patients (stored as NULL, never ""). A unique index applies only to emails that are given.
+- Specialties and qualifications are master data in Doctors (tables `Specialties`, `Qualifications`, managed on the Master data page). A doctor stores the text. Values doctors use cannot be renamed or deleted, only turned off. Delete-all keeps them.
 - Doctor leave lives in Doctors; booking, reschedule and free slots ask for it, so they need that service. Adding leave never changes appointments.
 - Change an `Appointment` only together with `Version++` (concurrency token).
 - The slot grid lives in `ClinicSchedule`. Double booking is also blocked by filtered unique indexes; keep both.

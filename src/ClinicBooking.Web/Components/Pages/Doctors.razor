@@ -64,7 +64,7 @@ else
             </MudTd>
             <MudTd DataLabel="Specialty">@context.Specialty</MudTd>
             <MudTd DataLabel="Contact">
-                @context.Email
+                @(string.IsNullOrEmpty(context.Email) ? "—" : context.Email)
                 @if (!string.IsNullOrEmpty(context.Phone))
                 {
                     <MudText Typo="Typo.caption" Color="Color.Secondary">@context.Phone</MudText>
@@ -136,7 +136,7 @@ else
     private bool Matches(DoctorDto d) =>
         (string.IsNullOrWhiteSpace(_search)
             || d.FullName.Contains(_search, StringComparison.OrdinalIgnoreCase)
-            || d.Email.Contains(_search, StringComparison.OrdinalIgnoreCase))
+            || (d.Email?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false))
         && (_specialty is null || d.Specialty == _specialty)
         && (_isActive is null || d.IsActive == _isActive);
 
@@ -145,8 +145,7 @@ else
         var parameters = new DialogParameters<DoctorDialog>
         {
             { x => x.DoctorId, doctor?.Id },
-            { x => x.Form, doctor?.ToForm() ?? new DoctorForm() },
-            { x => x.KnownSpecialties, Specialties.ToList() }
+            { x => x.Form, doctor?.ToForm() ?? new DoctorForm() }
         };
 
         var dialog = await DialogService.ShowAsync<DoctorDialog>(

@@ -34,7 +34,6 @@ namespace ClinicBooking.Patients.Infrastructure.Migrations
                         .HasColumnType("date");
 
                     b.Property<string>("Email")
-                        .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
@@ -64,7 +63,8 @@ namespace ClinicBooking.Patients.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex(new[] { "Email" }, "UQ_Patients_Email")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[Email] IS NOT NULL");
 
                     b.ToTable("Patients", "patients");
                 });

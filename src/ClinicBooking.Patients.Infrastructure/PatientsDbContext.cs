@@ -21,7 +21,8 @@ public class PatientsDbContext(DbContextOptions<PatientsDbContext> options) : Db
             e.Property(p => p.Phone).HasMaxLength(30);
             e.Property(p => p.Gender).HasMaxLength(20);
             e.Property(p => p.Notes).HasMaxLength(1000);
-            e.HasIndex(p => p.Email, "UQ_Patients_Email").IsUnique();
+            // Many patients may have no email; the ones that have one must differ.
+            e.HasIndex(p => p.Email, "UQ_Patients_Email").IsUnique().HasFilter("[Email] IS NOT NULL");
         });
     }
 }

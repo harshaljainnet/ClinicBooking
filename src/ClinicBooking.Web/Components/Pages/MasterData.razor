@@ -1,0 +1,15 @@
+@page "/master-data"
+
+<PageTitle>Master data</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Master data</MudText>
+<MudText Class="mb-4">The lists shown in the Specialty and Qualification drop-downs when adding a doctor.</MudText>
+
+<MudTabs Outlined Elevation="0" Rounded TabPanelsClass="pt-4">
+    <MudTabPanel Text="Specialties">
+        <MasterDataTab Path="specialties" Singular="specialty" />
+    </MudTabPanel>
+    <MudTabPanel Text="Qualifications">
+        <MasterDataTab Path="qualifications" Singular="qualification" />
+    </MudTabPanel>
+</MudTabs>
