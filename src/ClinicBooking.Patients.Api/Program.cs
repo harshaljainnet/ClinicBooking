@@ -1,4 +1,4 @@
-using ClinicBooking.Patients.Api.Clients;
+using ClinicBooking.Patients.Application;
 using ClinicBooking.Patients.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
@@ -22,6 +22,9 @@ builder.Services.AddHttpClient<IAppointmentsClient, AppointmentsClient>(c =>
     c.BaseAddress = new Uri(builder.Configuration["Services:Appointments"] ?? throw new InvalidOperationException("Services:Appointments is not configured."));
     c.Timeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Services:TimeoutSeconds", 5));
 });
+
+builder.Services.AddScoped<IPatientRepository, PatientRepository>();
+builder.Services.AddScoped<PatientService>();
 
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();

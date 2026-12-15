@@ -1,9 +1,6 @@
 using System.ComponentModel.DataAnnotations;
-using ClinicBooking.Patients.Api.Clients;
-using ClinicBooking.Patients.Api.Contracts;
-using ClinicBooking.Patients.Api.Controllers;
+using ClinicBooking.Patients.Application;
 using ClinicBooking.Patients.Infrastructure;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,14 +13,15 @@ public sealed class PatientEmailTests : IDisposable
 
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
     private readonly PatientsDbContext _db;
-    private readonly PatientsController _controller;
+    private readonly FakeAppointments _appointments = new();
+    private readonly PatientService _service;
 
     public PatientEmailTests()
     {
         _connection.Open();
         _db = new PatientsDbContext(new DbContextOptionsBuilder<PatientsDbContext>().UseSqlite(_connection).Options);
         _db.Database.EnsureCreated();
-        _controller = new PatientsController(_db, new NoAppointments());
+        _service = new PatientService(new PatientRepository(_db), _appointments);
     }
 
     public void Dispose()
@@ -46,17 +44,17 @@ public sealed class PatientEmailTests : IDisposable
     [InlineData("   ")]
     public async Task A_patient_can_be_added_without_an_email(string? email)
     {
-        var result = await _controller.Create(Request(email), None);
+        var outcome = await _service.CreateAsync(Request(email), None);
 
-        var created = Assert.IsType<CreatedAtActionResult>(result.Result);
-        Assert.Null(Assert.IsType<PatientResponse>(created.Value).Email);
+        Assert.True(outcome.Succeeded);
+        Assert.Null(outcome.Value!.Email);
     }
 
     [Fact]
     public async Task Several_patients_can_be_without_an_email()
     {
-        await _controller.Create(Request(null), None);
-        await _controller.Create(Request(""), None);
+        await _service.CreateAsync(Request(null), None);
+        await _service.CreateAsync(Request(""), None);
 
         Assert.Equal(2, await _db.Patients.CountAsync(p => p.Email == null));
     }
@@ -64,12 +62,12 @@ public sealed class PatientEmailTests : IDisposable
     [Fact]
     public async Task An_email_that_is_given_must_still_be_unique_even_with_extra_spaces()
     {
-        await _controller.Create(Request("diya@dummyclinicappdemo.com"), None);
-        await _controller.Create(Request(null), None);
+        await _service.CreateAsync(Request("diya@dummyclinicappdemo.com"), None);
+        await _service.CreateAsync(Request(null), None);
 
-        var result = await _controller.Create(Request("  diya@dummyclinicappdemo.com "), None);
+        var outcome = await _service.CreateAsync(Request("  diya@dummyclinicappdemo.com "), None);
 
-        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Equal(PatientError.EmailInUse, outcome.Error);
         Assert.Equal(2, await _db.Patients.CountAsync());
     }
 
@@ -79,11 +77,22 @@ public sealed class PatientEmailTests : IDisposable
         var id = await AddAsync("diya@dummyclinicappdemo.com");
         await AddAsync(null);
 
-        Assert.IsType<PatientResponse>((await _controller.Update(id, Request(null), None)).Value);
+        Assert.True((await _service.UpdateAsync(id, Request(null), None)).Succeeded);
         Assert.Null((await _db.Patients.AsNoTracking().SingleAsync(p => p.Id == id)).Email);
 
-        Assert.IsType<PatientResponse>((await _controller.Update(id, Request("new@dummyclinicappdemo.com"), None)).Value);
+        Assert.True((await _service.UpdateAsync(id, Request("new@dummyclinicappdemo.com"), None)).Succeeded);
         Assert.Equal("new@dummyclinicappdemo.com", (await _db.Patients.AsNoTracking().SingleAsync(p => p.Id == id)).Email);
+    }
+
+    [Fact]
+    public async Task Another_patients_email_cannot_be_used_when_editing()
+    {
+        await AddAsync("diya@dummyclinicappdemo.com");
+        var id = await AddAsync(null);
+
+        var outcome = await _service.UpdateAsync(id, Request("diya@dummyclinicappdemo.com"), None);
+
+        Assert.Equal(PatientError.EmailInUse, outcome.Error);
     }
 
     [Fact]
@@ -92,9 +101,9 @@ public sealed class PatientEmailTests : IDisposable
         await AddAsync("diya@dummyclinicappdemo.com");
         await AddAsync(null);
 
-        var result = await _controller.GetAll("diya@", None);
+        var result = await _service.ListAsync(new PatientFilter("diya@"), None);
 
-        Assert.Single(result.Value!);
+        Assert.Single(result);
     }
 
     [Theory]
@@ -111,10 +120,55 @@ public sealed class PatientEmailTests : IDisposable
         Assert.Equal(valid, ok);
     }
 
+    [Fact]
+    public async Task A_patient_without_upcoming_appointments_can_be_deleted()
+    {
+        var id = await AddAsync(null);
+
+        var outcome = await _service.DeleteAsync(id, None);
+
+        Assert.True(outcome.Succeeded);
+        Assert.Equal(0, await _db.Patients.CountAsync());
+    }
+
+    [Fact]
+    public async Task A_patient_with_upcoming_appointments_is_not_deleted()
+    {
+        var id = await AddAsync(null);
+        _appointments.Upcoming = 2;
+
+        var outcome = await _service.DeleteAsync(id, None);
+
+        Assert.Equal(PatientError.HasAppointments, outcome.Error);
+        Assert.Contains("2 upcoming", outcome.Message);
+        Assert.Equal(1, await _db.Patients.CountAsync());
+    }
+
+    [Fact]
+    public async Task A_patient_is_not_deleted_when_the_appointments_service_is_down()
+    {
+        var id = await AddAsync(null);
+        _appointments.Upcoming = null;
+
+        var outcome = await _service.DeleteAsync(id, None);
+
+        Assert.Equal(PatientError.AppointmentsUnavailable, outcome.Error);
+        Assert.Equal(1, await _db.Patients.CountAsync());
+    }
+
+    [Fact]
+    public async Task Deleting_a_patient_that_does_not_exist_says_so()
+    {
+        var outcome = await _service.DeleteAsync(999, None);
+
+        Assert.Equal(PatientError.NotFound, outcome.Error);
+    }
+
     private async Task<int> AddAsync(string? email)
     {
-        var created = Assert.IsType<CreatedAtActionResult>((await _controller.Create(Request(email), None)).Result);
-        return Assert.IsType<PatientResponse>(created.Value).Id;
+        var outcome = await _service.CreateAsync(Request(email), None);
+        Assert.True(outcome.Succeeded);
+        return outcome.Value!.Id;
     }
 
     private static PatientRequest Request(string? email) => new()
@@ -126,8 +180,11 @@ public sealed class PatientEmailTests : IDisposable
         Gender = "Female"
     };
 
-    private sealed class NoAppointments : IAppointmentsClient
+    private sealed class FakeAppointments : IAppointmentsClient
     {
-        public Task<int?> CountUpcomingForPatientAsync(int patientId, CancellationToken ct) => Task.FromResult<int?>(0);
+        /// <summary>The number of upcoming appointments to report, or null for "service unavailable".</summary>
+        public int? Upcoming { get; set; } = 0;
+
+        public Task<int?> CountUpcomingForPatientAsync(int patientId, CancellationToken ct) => Task.FromResult(Upcoming);
     }
 }

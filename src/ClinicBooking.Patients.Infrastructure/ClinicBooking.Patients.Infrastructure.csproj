@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ClinicBooking.Patients.Domain\ClinicBooking.Patients.Domain.csproj" />
+    <ProjectReference Include="..\ClinicBooking.Patients.Application\ClinicBooking.Patients.Application.csproj" />
   </ItemGroup>
 
   <ItemGroup>

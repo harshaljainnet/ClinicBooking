@@ -1,61 +1,37 @@
-using ClinicBooking.Patients.Api.Clients;
-using ClinicBooking.Patients.Api.Contracts;
-using ClinicBooking.Patients.Domain;
-using ClinicBooking.Patients.Infrastructure;
+using ClinicBooking.Patients.Application;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace ClinicBooking.Patients.Api.Controllers;
 
 [ApiController]
 [Route("api/patients")]
-public class PatientsController(PatientsDbContext db, IAppointmentsClient appointments) : ControllerBase
+public class PatientsController(PatientService patients) : ControllerBase
 {
     [HttpGet]
-    public async Task<ActionResult<List<PatientResponse>>> GetAll([FromQuery] string? search, CancellationToken ct)
-    {
-        var query = db.Patients.AsNoTracking();
-
-        if (!string.IsNullOrWhiteSpace(search))
-            query = query.Where(p => (p.FirstName + " " + p.LastName).Contains(search) || (p.Email != null && p.Email.Contains(search)));
-
-        var patients = await query.OrderBy(p => p.LastName).ThenBy(p => p.FirstName).ToListAsync(ct);
-        return patients.Select(ToResponse).ToList();
-    }
+    public async Task<ActionResult<List<PatientResponse>>> GetAll([FromQuery] string? search, CancellationToken ct) =>
+        await patients.ListAsync(new PatientFilter(search), ct);
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<PatientResponse>> GetById(int id, CancellationToken ct)
     {
-        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct);
-        return patient is null ? NotFound() : ToResponse(patient);
+        var patient = await patients.GetAsync(id, ct);
+        return patient is null ? NotFound() : patient;
     }
 
     [HttpPost]
     public async Task<ActionResult<PatientResponse>> Create(PatientRequest request, CancellationToken ct)
     {
-        if (request.Email is not null && await EmailInUse(request.Email, excludeId: null, ct))
-            return EmailConflict();
-
-        var patient = new Patient { FirstName = "", LastName = "", Gender = "" };
-        Apply(patient, request);
-        db.Patients.Add(patient);
-        await db.SaveChangesAsync(ct);
-
-        return CreatedAtAction(nameof(GetById), new { id = patient.Id }, ToResponse(patient));
+        var outcome = await patients.CreateAsync(request, ct);
+        return outcome.Succeeded
+            ? CreatedAtAction(nameof(GetById), new { id = outcome.Value!.Id }, outcome.Value)
+            : Failure(outcome.Error, outcome.Message);
     }
 
     [HttpPut("{id:int}")]
     public async Task<ActionResult<PatientResponse>> Update(int id, PatientRequest request, CancellationToken ct)
     {
-        var patient = await db.Patients.FirstOrDefaultAsync(p => p.Id == id, ct);
-        if (patient is null) return NotFound();
-
-        if (request.Email is not null && await EmailInUse(request.Email, excludeId: id, ct))
-            return EmailConflict();
-
-        Apply(patient, request);
-        await db.SaveChangesAsync(ct);
-        return ToResponse(patient);
+        var outcome = await patients.UpdateAsync(id, request, ct);
+        return outcome.Succeeded ? outcome.Value! : Failure(outcome.Error, outcome.Message);
     }
 
     /// <summary>Deletes every patient. Only where the AllowDeleteAll setting is on, because there is no sign-in yet.</summary>
@@ -66,45 +42,26 @@ public class PatientsController(PatientsDbContext db, IAppointmentsClient appoin
             return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Not allowed",
                 detail: "Deleting all data is switched off here.");
 
-        return await db.Patients.ExecuteDeleteAsync(ct);
+        return await patients.DeleteAllAsync(ct);
     }
 
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
     {
-        if (!await db.Patients.AnyAsync(p => p.Id == id, ct))
-            return NotFound();
-
-        // Appointments live in another service. Refuse to delete when we cannot be sure it is safe.
-        var upcoming = await appointments.CountUpcomingForPatientAsync(id, ct);
-        if (upcoming is null)
-            return Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Service unavailable",
-                detail: "The Appointments service is unavailable, so we cannot check this patient's appointments. Please try again in a moment.");
-        if (upcoming > 0)
-            return Problem(statusCode: StatusCodes.Status409Conflict, title: "Patient has appointments",
-                detail: $"This patient has {upcoming} upcoming appointment(s). Cancel them first.");
-
-        await db.Patients.Where(p => p.Id == id).ExecuteDeleteAsync(ct);
-        return NoContent();
+        var outcome = await patients.DeleteAsync(id, ct);
+        return outcome.Succeeded ? NoContent() : Failure(outcome.Error, outcome.Message);
     }
 
-    private Task<bool> EmailInUse(string email, int? excludeId, CancellationToken ct) =>
-        db.Patients.AnyAsync(p => p.Email == email && p.Id != excludeId, ct);
-
-    private ActionResult EmailConflict() =>
-        Conflict(new ProblemDetails { Title = "Email already in use", Detail = "Another patient already uses this email address." });
-
-    private static void Apply(Patient patient, PatientRequest r)
+    private ObjectResult Failure(PatientError? error, string? message)
     {
-        patient.FirstName = r.FirstName.Trim();
-        patient.LastName = r.LastName.Trim();
-        patient.Email = r.Email;
-        patient.Phone = string.IsNullOrWhiteSpace(r.Phone) ? null : r.Phone.Trim();
-        patient.DateOfBirth = r.DateOfBirth;
-        patient.Gender = r.Gender;
-        patient.Notes = string.IsNullOrWhiteSpace(r.Notes) ? null : r.Notes.Trim();
+        var (status, title) = error switch
+        {
+            PatientError.NotFound => (StatusCodes.Status404NotFound, "Not found"),
+            PatientError.EmailInUse => (StatusCodes.Status409Conflict, "Email already in use"),
+            PatientError.HasAppointments => (StatusCodes.Status409Conflict, "Patient has appointments"),
+            PatientError.AppointmentsUnavailable => (StatusCodes.Status503ServiceUnavailable, "Service unavailable"),
+            _ => (StatusCodes.Status409Conflict, "Could not be saved")
+        };
+        return Problem(statusCode: status, title: title, detail: message);
     }
-
-    private static PatientResponse ToResponse(Patient p) =>
-        new(p.Id, p.FirstName, p.LastName, p.Email, p.Phone, p.DateOfBirth, p.Gender, p.Notes);
 }

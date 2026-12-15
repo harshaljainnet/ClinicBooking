@@ -25,12 +25,12 @@ dotnet ef migrations add <Name> --project src/ClinicBooking.<Service>.Infrastruc
 Ports (https): Web 7100, Doctors 7101, Patients 7102, Appointments 7103.
 
 ## Layout
-- `src/ClinicBooking.<Service>.{Api,Domain,Infrastructure}` for Doctors, Patients, Appointments
-- `src/ClinicBooking.{Appointments,Doctors}.Application`: `AppointmentService` / `DoctorService` (rules and queries), DTOs, interfaces for the repository and the other services
+- `src/ClinicBooking.<Service>.{Api,Application,Domain,Infrastructure}` for Doctors, Patients, Appointments
+- `src/ClinicBooking.<Service>.Application`: `AppointmentService` / `DoctorService` / `PatientService` (rules and queries), DTOs, interfaces for the repository and the other services
 - `src/ClinicBooking.Web`: UI (`Components/Pages`), typed API clients (`Services`), UI models (`Models`)
 - `tests/ClinicBooking.Appointments.Tests`: schedule, booking, reschedule and cancel rules, plus the Web booking dialog's error message
 - `tests/ClinicBooking.Doctors.Tests`: doctor, leave and master data rules
-- `tests/ClinicBooking.Patients.Tests`: patient email rules
+- `tests/ClinicBooking.Patients.Tests`: patient email and delete rules
 - `database/`: update (migrations), seed and reset scripts
 
 ## Architecture rules
@@ -41,8 +41,7 @@ Ports (https): Web 7100, Doctors 7101, Patients 7102, Appointments 7103.
 - Appointments stores copies of doctor and patient names.
 
 ## Code conventions
-- Appointments and Doctors are layered (Api → Application → Domain; Infrastructure implements the Application interfaces): controllers call only the service, and only Infrastructure uses EF or HTTP.
-- Patients is not layered and stays that way: its controller uses the DbContext directly.
+- All three services are layered (Api → Application → Domain; Infrastructure implements the Application interfaces): controllers call only the service, and only Infrastructure uses EF or HTTP.
 - No MediatR, no generic repository, no new layer without a clear need.
 - API errors are `ProblemDetails` with a message a user can read: the Web app shows `detail` as is.
 - Web API calls go through `ApiClientBase.SendAsync` and return `ApiResult`, so pages never crash.

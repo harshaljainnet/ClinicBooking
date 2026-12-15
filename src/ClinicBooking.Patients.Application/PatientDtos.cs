@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
+using ClinicBooking.Patients.Domain;
 
-namespace ClinicBooking.Patients.Api.Contracts;
+namespace ClinicBooking.Patients.Application;
 
 public record PatientResponse(
     int Id,
@@ -10,7 +11,11 @@ public record PatientResponse(
     string? Phone,
     DateOnly DateOfBirth,
     string Gender,
-    string? Notes);
+    string? Notes)
+{
+    public static PatientResponse From(Patient p) =>
+        new(p.Id, p.FirstName, p.LastName, p.Email, p.Phone, p.DateOfBirth, p.Gender, p.Notes);
+}
 
 public class PatientRequest : IValidatableObject
 {
@@ -48,3 +53,6 @@ public class PatientRequest : IValidatableObject
             yield return new ValidationResult("Date of birth must be between 1900 and today.", [nameof(DateOfBirth)]);
     }
 }
+
+/// <summary>Filter for listing patients. A null value does not filter.</summary>
+public record PatientFilter(string? Search);
