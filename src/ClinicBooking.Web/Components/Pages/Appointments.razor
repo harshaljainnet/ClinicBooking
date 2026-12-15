@@ -87,6 +87,11 @@ else
                     <MudButton Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Filled.EventBusy"
                                OnClick="() => CancelAsync(context)">Cancel</MudButton>
                 }
+                @if (context.CanMarkCompleted)
+                {
+                    <MudButton Size="Size.Small" Color="Color.Success" StartIcon="@Icons.Material.Filled.CheckCircle"
+                               OnClick="() => CompleteAsync(context)">Mark completed</MudButton>
+                }
                 @if (context.CanMarkNoShow)
                 {
                     <MudButton Size="Size.Small" Color="Color.Warning" StartIcon="@Icons.Material.Filled.PersonOff"
@@ -189,6 +194,23 @@ else
             Snackbar.Add("Appointment cancelled.", Severity.Success);
             await LoadAsync();
         }
+    }
+
+    private async Task CompleteAsync(AppointmentDto appointment)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Mark completed",
+            $"Mark the appointment of {appointment.PatientName} with Dr. {appointment.DoctorName} on {appointment.StartsAt:ddd dd MMM, HH:mm} as completed? This cannot be undone.",
+            yesText: "Mark completed", cancelText: "Keep it");
+        if (confirmed != true) return;
+
+        var result = await AppointmentsApi.CompleteAsync(appointment.Id);
+        if (result.Succeeded)
+            Snackbar.Add("Appointment marked as completed.", Severity.Success);
+        else
+            Snackbar.Add(result.Error!, Severity.Error);
+
+        await LoadAsync();
     }
 
     private async Task MarkNoShowAsync(AppointmentDto appointment)

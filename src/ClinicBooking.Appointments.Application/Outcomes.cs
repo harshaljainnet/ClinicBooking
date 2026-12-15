@@ -23,6 +23,13 @@ public record NoShowOutcome(Appointment? Appointment, NoShowError? Error = null,
     public bool Succeeded => Error is null;
 }
 
+public enum CompleteError { NotFound, NotScheduled, NotStartedYet, Changed }
+
+public record CompleteOutcome(Appointment? Appointment, CompleteError? Error = null, string? Message = null)
+{
+    public bool Succeeded => Error is null;
+}
+
 public enum RescheduleError { NotFound, NotScheduled, AlreadyStarted, InvalidSlot, DoctorUnavailable, DoctorBusy, PatientBusy, Changed }
 
 public record RescheduleOutcome(Appointment? Appointment, RescheduleError? Error = null, string? Message = null)

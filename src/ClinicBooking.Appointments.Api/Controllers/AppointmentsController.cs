@@ -103,6 +103,20 @@ public class AppointmentsController(AppointmentService appointments) : Controlle
         };
     }
 
+    /// <summary>The visit took place: a scheduled appointment whose time has come is marked as completed.</summary>
+    [HttpPost("{id:int}/complete")]
+    public async Task<ActionResult<AppointmentResponse>> Complete(int id, CancellationToken ct)
+    {
+        var outcome = await appointments.CompleteAsync(id, ct);
+
+        return outcome.Error switch
+        {
+            null => AppointmentResponse.From(outcome.Appointment!),
+            CompleteError.NotFound => NotFound(),
+            _ => Problem(statusCode: StatusCodes.Status409Conflict, title: "Appointment could not be marked as completed", detail: outcome.Message)
+        };
+    }
+
     /// <summary>The patient did not come to a scheduled appointment whose time has come.</summary>
     [HttpPost("{id:int}/no-show")]
     public async Task<ActionResult<AppointmentResponse>> MarkNoShow(int id, CancellationToken ct)

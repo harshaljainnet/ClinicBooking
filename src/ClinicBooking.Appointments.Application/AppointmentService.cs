@@ -119,6 +119,31 @@ public class AppointmentService(
         return new NoShowOutcome(appointment);
     }
 
+    /// <summary>The visit took place. Only a scheduled appointment can be marked, and only once its start time has come.</summary>
+    public async Task<CompleteOutcome> CompleteAsync(int id, CancellationToken ct)
+    {
+        var appointment = await appointments.GetForUpdateAsync(id, ct);
+        if (appointment is null)
+            return new CompleteOutcome(null, CompleteError.NotFound);
+        if (appointment.Status != AppointmentStatus.Scheduled)
+            return new CompleteOutcome(appointment, CompleteError.NotScheduled, $"Only scheduled appointments can be marked as completed. This one is {StatusText(appointment.Status)}.");
+        if (appointment.StartsAt > Now)
+            return new CompleteOutcome(appointment, CompleteError.NotStartedYet, "This appointment has not started yet, so it cannot be marked as completed.");
+
+        appointment.Status = AppointmentStatus.Completed;
+        appointment.Version++;
+        try
+        {
+            await appointments.SaveChangesAsync(ct);
+        }
+        catch (ConcurrentChangeException)
+        {
+            return new CompleteOutcome(appointment, CompleteError.Changed, ChangedMessage);
+        }
+
+        return new CompleteOutcome(appointment);
+    }
+
     /// <summary>Cancels a doctor's appointments on the given days, as cancelled by the doctor. Appointments that have started are left alone.</summary>
     public async Task<CancelManyOutcome> CancelDoctorDaysAsync(
         int doctorId, IReadOnlyCollection<DateOnly> days, string? reason, CancellationToken ct)

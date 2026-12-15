@@ -39,6 +39,9 @@ public record AppointmentDto(
     /// <summary>The patient can be marked as not having come once the appointment has started.</summary>
     public bool CanMarkNoShow => Status == AppointmentStatus.Scheduled && StartsAt <= DateTime.Now;
 
+    /// <summary>The visit can be marked as done once the appointment has started.</summary>
+    public bool CanMarkCompleted => Status == AppointmentStatus.Scheduled && StartsAt <= DateTime.Now;
+
     public string StatusText => Status == AppointmentStatus.NoShow ? "No-show" : Status.ToString();
 }
 

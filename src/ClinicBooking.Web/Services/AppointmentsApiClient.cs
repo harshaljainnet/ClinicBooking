@@ -17,6 +17,9 @@ public sealed class AppointmentsApiClient(HttpClient http) : ApiClientBase(http,
     public Task<ApiResult<AppointmentDto>> CancelAsync(int id, CancelledBy cancelledBy, string? reason) =>
         SendAsync<AppointmentDto>(() => Http.PostAsJsonAsync($"api/appointments/{id}/cancel", new { cancelledBy, reason }));
 
+    public Task<ApiResult<AppointmentDto>> CompleteAsync(int id) =>
+        SendAsync<AppointmentDto>(() => Http.PostAsync($"api/appointments/{id}/complete", content: null));
+
     public Task<ApiResult<AppointmentDto>> MarkNoShowAsync(int id) =>
         SendAsync<AppointmentDto>(() => Http.PostAsync($"api/appointments/{id}/no-show", content: null));
 

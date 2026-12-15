@@ -55,8 +55,67 @@ public class WebAppointmentTests
     }
 
     // Positive
+    [Fact]
+    public void A_scheduled_appointment_that_has_started_can_be_marked_completed()
+    {
+        var appointment = Appointment(AppointmentStatus.Scheduled, DateTime.Now.AddHours(-1));
+
+        Assert.True(appointment.CanMarkCompleted);
+    }
+
+    // Edge case: the visit can be marked completed or as a no-show, never cancelled, once it has started.
+    [Fact]
+    public void A_started_appointment_offers_completed_and_no_show_but_not_cancel_or_reschedule()
+    {
+        var appointment = Appointment(AppointmentStatus.Scheduled, DateTime.Now.AddMinutes(-1));
+
+        Assert.True(appointment.CanMarkCompleted);
+        Assert.True(appointment.CanMarkNoShow);
+        Assert.False(appointment.CanCancel);
+        Assert.False(appointment.CanReschedule);
+    }
+
+    // Negative
+    [Fact]
+    public void A_scheduled_appointment_in_the_future_cannot_be_marked_completed()
+    {
+        var appointment = Appointment(AppointmentStatus.Scheduled, DateTime.Now.AddHours(1));
+
+        Assert.False(appointment.CanMarkCompleted);
+        Assert.True(appointment.CanCancel);
+    }
+
+    // Edge case: one minute before the start is still too early.
+    [Fact]
+    public void An_appointment_starting_in_one_minute_cannot_be_marked_completed() =>
+        Assert.False(Appointment(AppointmentStatus.Scheduled, DateTime.Now.AddMinutes(1)).CanMarkCompleted);
+
+    // Negative
+    [Theory]
+    [InlineData(AppointmentStatus.Completed)]
+    [InlineData(AppointmentStatus.Cancelled)]
+    [InlineData(AppointmentStatus.NoShow)]
+    public void Only_a_scheduled_appointment_can_be_marked_completed(AppointmentStatus status) =>
+        Assert.False(Appointment(status, DateTime.Now.AddHours(-1)).CanMarkCompleted);
+
+    // Edge case: a completed appointment has no buttons at all, even with a start time that would allow them.
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public void A_completed_appointment_has_no_buttons(int hoursFromNow)
+    {
+        var appointment = Appointment(AppointmentStatus.Completed, DateTime.Now.AddHours(hoursFromNow));
+
+        Assert.False(appointment.CanMarkCompleted);
+        Assert.False(appointment.CanMarkNoShow);
+        Assert.False(appointment.CanCancel);
+        Assert.False(appointment.CanReschedule);
+    }
+
+    // Positive
     [Theory]
     [InlineData(AppointmentStatus.NoShow, "No-show")]
+    [InlineData(AppointmentStatus.Completed, "Completed")]
     [InlineData(AppointmentStatus.Scheduled, "Scheduled")]
     [InlineData(AppointmentStatus.Cancelled, "Cancelled")]
     public void The_status_reads_well_on_screen(AppointmentStatus status, string text) =>
@@ -77,6 +136,23 @@ public class WebAppointmentTests
         var appointment = JsonSerializer.Deserialize<AppointmentDto>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
         Assert.Equal(AppointmentStatus.NoShow, appointment!.Status);
+        Assert.Null(appointment.CancelledBy);
+    }
+
+    // Positive
+    [Fact]
+    public void An_api_response_with_a_completed_appointment_can_be_read()
+    {
+        const string json = """
+            {"id":7,"doctorId":1,"doctorName":"Sarah Mitchell","patientId":2,"patientName":"Noah Garcia",
+             "startsAt":"2026-12-01T09:00:00","endsAt":"2026-12-01T09:30:00","status":"Completed","reason":"Check-up",
+             "cancelledBy":null,"cancelReason":null}
+            """;
+
+        var appointment = JsonSerializer.Deserialize<AppointmentDto>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+        Assert.Equal(AppointmentStatus.Completed, appointment!.Status);
+        Assert.Equal("Check-up", appointment.Reason);
         Assert.Null(appointment.CancelledBy);
     }
 
@@ -155,6 +231,69 @@ public class WebAppointmentTests
         Assert.Equal(AppointmentStatus.NoShow, result.Value!.Status);
     }
 
+    // Positive
+    [Fact]
+    public async Task Completing_posts_to_the_complete_address_without_a_body()
+    {
+        var api = new RecordingApi(HttpStatusCode.OK, """{"id":5,"doctorId":1,"doctorName":"A","patientId":1,"patientName":"B","startsAt":"2026-12-01T09:00:00","endsAt":"2026-12-01T09:30:00","status":"Completed","reason":null}""");
+
+        var result = await Client(api).CompleteAsync(5);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(HttpMethod.Post, api.Method);
+        Assert.Equal("/api/appointments/5/complete", api.Path);
+        Assert.Null(api.Body);
+        Assert.Equal(AppointmentStatus.Completed, result.Value!.Status);
+    }
+
+    // Negative: the message of a refusal is shown as it is.
+    [Fact]
+    public async Task A_refused_completion_shows_the_message_from_the_api()
+    {
+        const string message = "This appointment has not started yet, so it cannot be marked as completed.";
+        var api = new RecordingApi(HttpStatusCode.Conflict, $$"""{"title":"Appointment could not be marked as completed","status":409,"detail":"{{message}}"}""");
+
+        var result = await Client(api).CompleteAsync(5);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(message, result.Error);
+    }
+
+    // Negative: the appointment was deleted meanwhile (404 has no body).
+    [Fact]
+    public async Task Completing_an_appointment_that_no_longer_exists_says_so()
+    {
+        var api = new RecordingApi(HttpStatusCode.NotFound, "");
+
+        var result = await Client(api).CompleteAsync(5);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("That record no longer exists.", result.Error);
+    }
+
+    // Negative: the service is down.
+    [Fact]
+    public async Task Completing_while_the_service_is_down_says_it_is_not_reachable()
+    {
+        var client = new AppointmentsApiClient(new HttpClient(new DownApi()) { BaseAddress = new Uri("https://localhost/") });
+
+        var result = await client.CompleteAsync(5);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("The Appointments API is not reachable. Please try again.", result.Error);
+    }
+
+    // Edge case: a failure that is not a problem-details body still gives a readable message.
+    [Fact]
+    public async Task An_unreadable_error_gives_the_general_message()
+    {
+        var api = new RecordingApi(HttpStatusCode.InternalServerError, "<html>oops</html>");
+
+        var result = await Client(api).CompleteAsync(5);
+
+        Assert.Equal("Something went wrong. Please try again.", result.Error);
+    }
+
     // Negative: the message of a refusal is shown as it is.
     [Fact]
     public async Task A_refused_no_show_shows_the_message_from_the_api()
@@ -194,6 +333,12 @@ public class WebAppointmentTests
 
     private static AppointmentsApiClient Client(RecordingApi api) =>
         new(new HttpClient(api) { BaseAddress = new Uri("https://localhost/") });
+
+    private sealed class DownApi : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            throw new HttpRequestException("Connection refused");
+    }
 
     private sealed class RecordingApi(HttpStatusCode status, string json) : HttpMessageHandler
     {
