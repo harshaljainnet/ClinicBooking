@@ -18,12 +18,20 @@ public class AppointmentsDbContext(DbContextOptions<AppointmentsDbContext> optio
         modelBuilder.Entity<Appointment>(e =>
         {
             // The SQL below is kept plain so that SQL Server and SQLite (used by the tests) both accept it.
-            e.ToTable("Appointments", Schema, t => t.HasCheckConstraint(
-                "CK_Appointments_Status", "[Status] IN ('Scheduled', 'Completed', 'Cancelled')"));
+            e.ToTable("Appointments", Schema, t =>
+            {
+                t.HasCheckConstraint("CK_Appointments_Status", "[Status] IN ('Scheduled', 'Completed', 'Cancelled', 'NoShow')");
+                t.HasCheckConstraint("CK_Appointments_CancelledBy", "[CancelledBy] IS NULL OR [CancelledBy] IN ('Patient', 'Clinic', 'Doctor')");
+                // Who cancelled and why only make sense for a cancelled appointment.
+                t.HasCheckConstraint("CK_Appointments_CancelInfo",
+                    "([CancelledBy] IS NULL AND [CancelReason] IS NULL) OR [Status] = 'Cancelled'");
+            });
             e.Property(a => a.DoctorName).HasMaxLength(200);
             e.Property(a => a.PatientName).HasMaxLength(200);
             e.Property(a => a.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(a => a.Reason).HasMaxLength(500);
+            e.Property(a => a.CancelledBy).HasConversion<string>().HasMaxLength(20);
+            e.Property(a => a.CancelReason).HasMaxLength(Appointment.CancelReasonMaxLength);
             e.Property(a => a.StartsAt).HasPrecision(0);
             e.Property(a => a.Version).HasDefaultValue(0).IsConcurrencyToken();
             e.Ignore(a => a.EndsAt);

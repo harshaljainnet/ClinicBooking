@@ -78,12 +78,14 @@ public sealed class BookingFixture : IDisposable
         Service.BookAsync(doctorId, patientId, startsAt, reason: null, CancellationToken.None);
 
     /// <summary>Puts an appointment straight into the database, skipping the booking rules.</summary>
-    public async Task<Appointment> AddAsync(int doctorId, int patientId, DateTime startsAt, AppointmentStatus status = AppointmentStatus.Scheduled)
+    public async Task<Appointment> AddAsync(
+        int doctorId, int patientId, DateTime startsAt, AppointmentStatus status = AppointmentStatus.Scheduled,
+        CancelledBy? cancelledBy = null, string? cancelReason = null)
     {
         var appointment = new Appointment
         {
             DoctorId = doctorId, PatientId = patientId, DoctorName = "Doctor", PatientName = "Patient",
-            StartsAt = startsAt, Status = status
+            StartsAt = startsAt, Status = status, CancelledBy = cancelledBy, CancelReason = cancelReason
         };
         Db.Appointments.Add(appointment);
         await Db.SaveChangesAsync();

@@ -1,0 +1,78 @@
+@inject AppointmentsApiClient AppointmentsApi
+
+<MudDialog>
+    <DialogContent>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+        }
+
+        <MudText Class="mb-3">
+            Cancel the appointment of @Appointment.PatientName with Dr. @Appointment.DoctorName
+            on @Appointment.StartsAt.ToString("ddd dd MMM, HH:mm")?
+        </MudText>
+
+        <MudSelect T="CancelledBy" @bind-Value="_cancelledBy" Label="Cancelled by" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3">
+            @foreach (var who in Enum.GetValues<CancelledBy>())
+            {
+                <MudSelectItem T="CancelledBy" Value="@who">@who</MudSelectItem>
+            }
+        </MudSelect>
+
+        <MudTextField T="string" @bind-Value="_reason" Label="Reason (optional)" Variant="Variant.Outlined" Margin="Margin.Dense"
+                      Lines="2" MaxLength="MaxReasonLength" Counter="MaxReasonLength" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()" Disabled="_saving">Keep it</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="SaveAsync" Disabled="_saving">
+            @(_saving ? "Cancelling..." : "Cancel appointment")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private const int MaxReasonLength = 200;
+
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+
+    [Parameter, EditorRequired] public AppointmentDto Appointment { get; set; } = default!;
+
+    /// <summary>Who is preselected; the person can change it.</summary>
+    [Parameter] public CancelledBy DefaultCancelledBy { get; set; } = CancelledBy.Patient;
+
+    private CancelledBy _cancelledBy;
+    private string? _reason;
+    private bool _saving;
+    private string? _error;
+
+    /// <summary>True when the appointment was cancelled.</summary>
+    public static async Task<bool> ShowAsync(IDialogService dialogs, AppointmentDto appointment, CancelledBy defaultCancelledBy)
+    {
+        var dialog = await dialogs.ShowAsync<CancelAppointmentDialog>(
+            "Cancel appointment",
+            new DialogParameters<CancelAppointmentDialog>
+            {
+                { x => x.Appointment, appointment },
+                { x => x.DefaultCancelledBy, defaultCancelledBy }
+            },
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true });
+
+        return await dialog.Result is { Canceled: false };
+    }
+
+    protected override void OnInitialized() => _cancelledBy = DefaultCancelledBy;
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _error = null;
+
+        var result = await AppointmentsApi.CancelAsync(Appointment.Id, _cancelledBy, _reason);
+        _saving = false;
+
+        if (result.Succeeded)
+            Dialog.Close(DialogResult.Ok(true));
+        else
+            _error = result.Error;
+    }
+}

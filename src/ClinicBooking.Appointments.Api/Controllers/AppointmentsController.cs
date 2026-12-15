@@ -84,22 +84,36 @@ public class AppointmentsController(AppointmentService appointments) : Controlle
     [HttpPost("cancel-doctor-days")]
     public async Task<ActionResult<CountResponse>> CancelDoctorDays(CancelDoctorDaysRequest request, CancellationToken ct)
     {
-        var outcome = await appointments.CancelDoctorDaysAsync(request.DoctorId, request.Dates, ct);
+        var outcome = await appointments.CancelDoctorDaysAsync(request.DoctorId, request.Dates, request.Reason, ct);
         return outcome.Succeeded
             ? new CountResponse(outcome.Cancelled)
             : Problem(statusCode: StatusCodes.Status409Conflict, title: "Appointments could not be cancelled", detail: outcome.Error);
     }
 
     [HttpPost("{id:int}/cancel")]
-    public async Task<ActionResult<AppointmentResponse>> Cancel(int id, CancellationToken ct)
+    public async Task<ActionResult<AppointmentResponse>> Cancel(int id, CancelAppointmentRequest request, CancellationToken ct)
     {
-        var outcome = await appointments.CancelAsync(id, ct);
+        var outcome = await appointments.CancelAsync(id, request.CancelledBy!.Value, request.Reason, ct);
 
         return outcome.Error switch
         {
             null => AppointmentResponse.From(outcome.Appointment!),
             CancelError.NotFound => NotFound(),
             _ => Problem(statusCode: StatusCodes.Status409Conflict, title: "Appointment could not be cancelled", detail: outcome.Message)
+        };
+    }
+
+    /// <summary>The patient did not come to a scheduled appointment whose time has come.</summary>
+    [HttpPost("{id:int}/no-show")]
+    public async Task<ActionResult<AppointmentResponse>> MarkNoShow(int id, CancellationToken ct)
+    {
+        var outcome = await appointments.MarkNoShowAsync(id, ct);
+
+        return outcome.Error switch
+        {
+            null => AppointmentResponse.From(outcome.Appointment!),
+            NoShowError.NotFound => NotFound(),
+            _ => Problem(statusCode: StatusCodes.Status409Conflict, title: "Appointment could not be marked as no-show", detail: outcome.Message)
         };
     }
 }

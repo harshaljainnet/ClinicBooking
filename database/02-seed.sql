@@ -48,19 +48,20 @@ BEGIN
     DECLARE @d3 DATETIME2(0) = DATEADD(DAY, 1, @d2);
     WHILE DATEDIFF(DAY, '19000101', @d3) % 7 >= 5 SET @d3 = DATEADD(DAY, 1, @d3);
 
-    INSERT INTO appointments.Appointments (DoctorId, PatientId, DoctorName, PatientName, StartsAt, Status, Reason)
+    INSERT INTO appointments.Appointments (DoctorId, PatientId, DoctorName, PatientName, StartsAt, Status, Reason, CancelledBy, CancelReason)
     SELECT d.Id, p.Id, d.FirstName + N' ' + d.LastName, p.FirstName + N' ' + p.LastName,
-           DATEADD(MINUTE, v.MinutesFromMidnight, v.Day), v.Status, v.Reason
+           DATEADD(MINUTE, v.MinutesFromMidnight, v.Day), v.Status, v.Reason, v.CancelledBy, v.CancelReason
     FROM (VALUES
-        (N'ananya.iyer@dummyclinicappdemo.com',  N'diya.malhotra@dummyclinicappdemo.com', @prev, 570, N'Completed', N'Annual check-up'),
-        (N'rajesh.kulkarni@dummyclinicappdemo.com',    N'sunita.deshmukh@dummyclinicappdemo.com',   @prev, 600, N'Completed', N'Blood pressure follow-up'),
-        (N'ananya.iyer@dummyclinicappdemo.com',  N'rohan.verma@dummyclinicappdemo.com',    @d1,   540, N'Scheduled', N'Persistent cough'),
-        (N'rajesh.kulkarni@dummyclinicappdemo.com',    N'sunita.deshmukh@dummyclinicappdemo.com',   @d1,   600, N'Scheduled', N'Heart palpitations'),
-        (N'arjun.mehta@dummyclinicappdemo.com',   N'kabir.patel@dummyclinicappdemo.com',     @d1,   660, N'Scheduled', N'Vaccination'),
-        (N'priya.sharma@dummyclinicappdemo.com',    N'ishita.banerjee@dummyclinicappdemo.com',        @d2,   570, N'Scheduled', N'Skin rash'),
-        (N'kavita.reddy@dummyclinicappdemo.com',    N'amit.chaudhary@dummyclinicappdemo.com', @d2,   840, N'Scheduled', N'Knee pain'),
-        (N'ananya.iyer@dummyclinicappdemo.com',  N'pooja.joshi@dummyclinicappdemo.com',      @d3,   630, N'Cancelled', N'Flu symptoms')
-    ) AS v (DoctorEmail, PatientEmail, Day, MinutesFromMidnight, Status, Reason)
+        (N'ananya.iyer@dummyclinicappdemo.com',  N'diya.malhotra@dummyclinicappdemo.com', @prev, 570, N'Completed', N'Annual check-up', NULL, NULL),
+        (N'rajesh.kulkarni@dummyclinicappdemo.com',    N'sunita.deshmukh@dummyclinicappdemo.com',   @prev, 600, N'Completed', N'Blood pressure follow-up', NULL, NULL),
+        (N'arjun.mehta@dummyclinicappdemo.com',   N'kabir.patel@dummyclinicappdemo.com',     @prev, 630, N'NoShow', N'Ear pain', NULL, NULL),
+        (N'ananya.iyer@dummyclinicappdemo.com',  N'rohan.verma@dummyclinicappdemo.com',    @d1,   540, N'Scheduled', N'Persistent cough', NULL, NULL),
+        (N'rajesh.kulkarni@dummyclinicappdemo.com',    N'sunita.deshmukh@dummyclinicappdemo.com',   @d1,   600, N'Scheduled', N'Heart palpitations', NULL, NULL),
+        (N'arjun.mehta@dummyclinicappdemo.com',   N'kabir.patel@dummyclinicappdemo.com',     @d1,   660, N'Scheduled', N'Vaccination', NULL, NULL),
+        (N'priya.sharma@dummyclinicappdemo.com',    N'ishita.banerjee@dummyclinicappdemo.com',        @d2,   570, N'Scheduled', N'Skin rash', NULL, NULL),
+        (N'kavita.reddy@dummyclinicappdemo.com',    N'amit.chaudhary@dummyclinicappdemo.com', @d2,   840, N'Scheduled', N'Knee pain', NULL, NULL),
+        (N'ananya.iyer@dummyclinicappdemo.com',  N'pooja.joshi@dummyclinicappdemo.com',      @d3,   630, N'Cancelled', N'Flu symptoms', N'Patient', N'Feeling better, no need to visit')
+    ) AS v (DoctorEmail, PatientEmail, Day, MinutesFromMidnight, Status, Reason, CancelledBy, CancelReason)
     JOIN doctors.Doctors d ON d.Email = v.DoctorEmail
     JOIN patients.Patients p ON p.Email = v.PatientEmail;
 

@@ -7,7 +7,16 @@ public enum AppointmentStatus
 {
     Scheduled,
     Completed,
-    Cancelled
+    Cancelled,
+    NoShow
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum CancelledBy
+{
+    Patient,
+    Clinic,
+    Doctor
 }
 
 public record AppointmentDto(
@@ -19,11 +28,18 @@ public record AppointmentDto(
     DateTime StartsAt,
     DateTime EndsAt,
     AppointmentStatus Status,
-    string? Reason)
+    string? Reason,
+    CancelledBy? CancelledBy,
+    string? CancelReason)
 {
     public bool CanCancel => Status == AppointmentStatus.Scheduled && StartsAt > DateTime.Now;
 
     public bool CanReschedule => CanCancel;
+
+    /// <summary>The patient can be marked as not having come once the appointment has started.</summary>
+    public bool CanMarkNoShow => Status == AppointmentStatus.Scheduled && StartsAt <= DateTime.Now;
+
+    public string StatusText => Status == AppointmentStatus.NoShow ? "No-show" : Status.ToString();
 }
 
 public record CountResult(int Count);

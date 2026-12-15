@@ -12,10 +12,13 @@ public record AppointmentResponse(
     DateTime StartsAt,
     DateTime EndsAt,
     AppointmentStatus Status,
-    string? Reason)
+    string? Reason,
+    CancelledBy? CancelledBy,
+    string? CancelReason)
 {
     public static AppointmentResponse From(Appointment a) =>
-        new(a.Id, a.DoctorId, a.DoctorName, a.PatientId, a.PatientName, a.StartsAt, a.EndsAt, a.Status, a.Reason);
+        new(a.Id, a.DoctorId, a.DoctorName, a.PatientId, a.PatientName, a.StartsAt, a.EndsAt, a.Status, a.Reason,
+            a.CancelledBy, a.CancelReason);
 }
 
 public record CountResponse(int Count);
@@ -39,6 +42,16 @@ public class RescheduleRequest
     public DateTime StartsAt { get; set; }
 }
 
+public class CancelAppointmentRequest
+{
+    [Required(ErrorMessage = "Please say who cancelled the appointment.")]
+    [EnumDataType(typeof(CancelledBy), ErrorMessage = "Please say who cancelled the appointment.")]
+    public CancelledBy? CancelledBy { get; set; }
+
+    [StringLength(Appointment.CancelReasonMaxLength)]
+    public string? Reason { get; set; }
+}
+
 public class CancelDoctorDaysRequest
 {
     [Range(1, int.MaxValue, ErrorMessage = "Please select a doctor.")]
@@ -46,6 +59,10 @@ public class CancelDoctorDaysRequest
 
     [Required, MinLength(1, ErrorMessage = "Please select at least one day."), MaxLength(100)]
     public List<DateOnly> Dates { get; set; } = [];
+
+    /// <summary>Optional. These are always cancelled by the doctor.</summary>
+    [StringLength(Appointment.CancelReasonMaxLength)]
+    public string? Reason { get; set; }
 }
 
 /// <summary>Filters for listing appointments. A null value does not filter; From and To are whole days, both included.</summary>

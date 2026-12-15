@@ -155,19 +155,12 @@ else
 
     private async Task CancelAsync(AppointmentDto appointment)
     {
-        var confirmed = await DialogService.ShowMessageBoxAsync(
-            "Cancel appointment",
-            $"Cancel the appointment of {appointment.PatientName} on {appointment.StartsAt:ddd dd MMM, HH:mm}?",
-            yesText: "Cancel appointment", cancelText: "Keep it");
-        if (confirmed != true) return;
-
-        var result = await AppointmentsApi.CancelAsync(appointment.Id);
-        if (result.Succeeded)
+        // This page is about the doctor being away, so the doctor is the likely reason.
+        if (await CancelAppointmentDialog.ShowAsync(DialogService, appointment, CancelledBy.Doctor))
+        {
             Snackbar.Add("Appointment cancelled.", Severity.Success);
-        else
-            Snackbar.Add(result.Error!, Severity.Error);
-
-        await LoadAsync();
+            await LoadAsync();
+        }
     }
 
     private async Task CancelAllAsync()
@@ -181,7 +174,7 @@ else
 
         _busy = true;
         var dates = _affected.Select(a => DateOnly.FromDateTime(a.StartsAt)).Distinct().ToList();
-        var result = await AppointmentsApi.CancelDoctorDaysAsync(DoctorId, dates);
+        var result = await AppointmentsApi.CancelDoctorDaysAsync(DoctorId, dates, reason: null);
         _busy = false;
 
         if (result.Succeeded)

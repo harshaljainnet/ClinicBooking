@@ -30,6 +30,14 @@ namespace ClinicBooking.Appointments.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("CancelledBy")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<int>("DoctorId")
                         .HasColumnType("int");
 
@@ -77,7 +85,11 @@ namespace ClinicBooking.Appointments.Infrastructure.Migrations
 
                     b.ToTable("Appointments", "appointments", t =>
                         {
-                            t.HasCheckConstraint("CK_Appointments_Status", "[Status] IN ('Scheduled', 'Completed', 'Cancelled')");
+                            t.HasCheckConstraint("CK_Appointments_CancelInfo", "([CancelledBy] IS NULL AND [CancelReason] IS NULL) OR [Status] = 'Cancelled'");
+
+                            t.HasCheckConstraint("CK_Appointments_CancelledBy", "[CancelledBy] IS NULL OR [CancelledBy] IN ('Patient', 'Clinic', 'Doctor')");
+
+                            t.HasCheckConstraint("CK_Appointments_Status", "[Status] IN ('Scheduled', 'Completed', 'Cancelled', 'NoShow')");
                         });
                 });
 #pragma warning restore 612, 618

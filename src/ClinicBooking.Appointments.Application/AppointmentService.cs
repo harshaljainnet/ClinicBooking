@@ -71,17 +71,17 @@ public class AppointmentService(
         return new BookingOutcome(appointment);
     }
 
-    public async Task<CancelOutcome> CancelAsync(int id, CancellationToken ct)
+    public async Task<CancelOutcome> CancelAsync(int id, CancelledBy cancelledBy, string? reason, CancellationToken ct)
     {
         var appointment = await appointments.GetForUpdateAsync(id, ct);
         if (appointment is null)
             return new CancelOutcome(null, CancelError.NotFound);
         if (appointment.Status != AppointmentStatus.Scheduled)
-            return new CancelOutcome(appointment, CancelError.NotScheduled, $"Only scheduled appointments can be cancelled. This one is {appointment.Status.ToString().ToLower()}.");
+            return new CancelOutcome(appointment, CancelError.NotScheduled, $"Only scheduled appointments can be cancelled. This one is {StatusText(appointment.Status)}.");
         if (appointment.StartsAt <= Now)
             return new CancelOutcome(appointment, CancelError.AlreadyStarted, "This appointment has already started and can no longer be cancelled.");
 
-        Cancel(appointment);
+        Cancel(appointment, cancelledBy, reason);
         try
         {
             await appointments.SaveChangesAsync(ct);
@@ -94,11 +94,37 @@ public class AppointmentService(
         return new CancelOutcome(appointment);
     }
 
-    /// <summary>Cancels a doctor's appointments on the given days. Appointments that have started are left alone.</summary>
-    public async Task<CancelManyOutcome> CancelDoctorDaysAsync(int doctorId, IReadOnlyCollection<DateOnly> days, CancellationToken ct)
+    /// <summary>The patient did not come. Only a scheduled appointment can be marked, and only once its start time has come.</summary>
+    public async Task<NoShowOutcome> MarkNoShowAsync(int id, CancellationToken ct)
+    {
+        var appointment = await appointments.GetForUpdateAsync(id, ct);
+        if (appointment is null)
+            return new NoShowOutcome(null, NoShowError.NotFound);
+        if (appointment.Status != AppointmentStatus.Scheduled)
+            return new NoShowOutcome(appointment, NoShowError.NotScheduled, $"Only scheduled appointments can be marked as no-show. This one is {StatusText(appointment.Status)}.");
+        if (appointment.StartsAt > Now)
+            return new NoShowOutcome(appointment, NoShowError.NotStartedYet, "This appointment has not started yet, so it cannot be marked as no-show.");
+
+        appointment.Status = AppointmentStatus.NoShow;
+        appointment.Version++;
+        try
+        {
+            await appointments.SaveChangesAsync(ct);
+        }
+        catch (ConcurrentChangeException)
+        {
+            return new NoShowOutcome(appointment, NoShowError.Changed, ChangedMessage);
+        }
+
+        return new NoShowOutcome(appointment);
+    }
+
+    /// <summary>Cancels a doctor's appointments on the given days, as cancelled by the doctor. Appointments that have started are left alone.</summary>
+    public async Task<CancelManyOutcome> CancelDoctorDaysAsync(
+        int doctorId, IReadOnlyCollection<DateOnly> days, string? reason, CancellationToken ct)
     {
         var scheduled = await appointments.GetScheduledForUpdateAsync(doctorId, days, Now, ct);
-        scheduled.ForEach(Cancel);
+        scheduled.ForEach(a => Cancel(a, CancelledBy.Doctor, reason));
         try
         {
             await appointments.SaveChangesAsync(ct);
@@ -118,7 +144,7 @@ public class AppointmentService(
         if (appointment is null)
             return new RescheduleOutcome(null, RescheduleError.NotFound);
         if (appointment.Status != AppointmentStatus.Scheduled)
-            return Refuse(RescheduleError.NotScheduled, $"Only scheduled appointments can be rescheduled. This one is {appointment.Status.ToString().ToLower()}.");
+            return Refuse(RescheduleError.NotScheduled, $"Only scheduled appointments can be rescheduled. This one is {StatusText(appointment.Status)}.");
         if (appointment.StartsAt <= Now)
             return Refuse(RescheduleError.AlreadyStarted, "This appointment has already started and can no longer be rescheduled.");
         if (appointment.StartsAt == startsAt)
@@ -202,11 +228,17 @@ public class AppointmentService(
         return (await doctors.GetLeaveDaysAsync(doctorId, day, day, ct)).Contains(day);
     }
 
-    private static void Cancel(Appointment appointment)
+    private static void Cancel(Appointment appointment, CancelledBy cancelledBy, string? reason)
     {
         appointment.Status = AppointmentStatus.Cancelled;
+        appointment.CancelledBy = cancelledBy;
+        appointment.CancelReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
         appointment.Version++;
     }
+
+    /// <summary>The status as it reads in a sentence, such as "This one is cancelled."</summary>
+    private static string StatusText(AppointmentStatus status) =>
+        status == AppointmentStatus.NoShow ? "a no-show" : status.ToString().ToLower();
 
     private static BookingOutcome Fail(BookingError error, string message) => new(null, error, message);
 }

@@ -26,10 +26,11 @@ else
     <MudPaper Outlined Class="pa-4 mb-4">
         <MudGrid>
             <MudItem xs="12" md="4">
-                <MudSelect T="AppointmentStatus?" @bind-Value="_status" Label="Status" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable>
+                <MudSelect T="string" @bind-Value="_status" Label="Status" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    <MudSelectItem T="string" Value="@AllStatuses">All</MudSelectItem>
                     @foreach (var s in Enum.GetValues<AppointmentStatus>())
                     {
-                        <MudSelectItem T="AppointmentStatus?" Value="@s">@s</MudSelectItem>
+                        <MudSelectItem T="string" Value="@s.ToString()">@StatusText(s)</MudSelectItem>
                     }
                 </MudSelect>
             </MudItem>
@@ -65,7 +66,15 @@ else
             <MudTd DataLabel="Patient">@context.PatientName</MudTd>
             <MudTd DataLabel="Reason">@context.Reason</MudTd>
             <MudTd DataLabel="Status">
-                <MudChip T="string" Size="Size.Small" Color="@StatusColor(context.Status)">@context.Status</MudChip>
+                <MudChip T="string" Size="Size.Small" Color="@StatusColor(context.Status)">@context.StatusText</MudChip>
+                @if (context.Status == AppointmentStatus.Cancelled && context.CancelledBy is not null)
+                {
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Cancelled by @context.CancelledBy</MudText>
+                }
+                @if (context.CancelReason is not null)
+                {
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">@context.CancelReason</MudText>
+                }
             </MudTd>
             <MudTd Style="text-align:right; white-space:nowrap">
                 @if (context.CanReschedule)
@@ -77,6 +86,11 @@ else
                 {
                     <MudButton Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Filled.EventBusy"
                                OnClick="() => CancelAsync(context)">Cancel</MudButton>
+                }
+                @if (context.CanMarkNoShow)
+                {
+                    <MudButton Size="Size.Small" Color="Color.Warning" StartIcon="@Icons.Material.Filled.PersonOff"
+                               OnClick="() => MarkNoShowAsync(context)">Mark no-show</MudButton>
                 }
             </MudTd>
         </RowTemplate>
@@ -106,7 +120,8 @@ else
     private string? _loadError;
 
     // Shows what is still to come by default; clear the filter to see everything.
-    private AppointmentStatus? _status = AppointmentStatus.Scheduled;
+    private const string AllStatuses = "All";
+    private string _status = nameof(AppointmentStatus.Scheduled);
     private int? _doctorId;
     private DateRange? _range;
 
@@ -130,7 +145,7 @@ else
     }
 
     private bool Matches(AppointmentDto a) =>
-        (_status is null || a.Status == _status)
+        (_status == AllStatuses || a.Status.ToString() == _status)
         && (_doctorId is null || a.DoctorId == _doctorId)
         && (_range?.Start is null || a.StartsAt.Date >= _range.Start.Value.Date)
         && (_range?.End is null || a.StartsAt.Date <= _range.End.Value.Date);
@@ -139,8 +154,11 @@ else
     {
         AppointmentStatus.Scheduled => Color.Primary,
         AppointmentStatus.Completed => Color.Success,
+        AppointmentStatus.NoShow => Color.Warning,
         _ => Color.Default
     };
+
+    private static string StatusText(AppointmentStatus status) => status == AppointmentStatus.NoShow ? "No-show" : status.ToString();
 
     private async Task BookAsync()
     {
@@ -166,15 +184,24 @@ else
 
     private async Task CancelAsync(AppointmentDto appointment)
     {
+        if (await CancelAppointmentDialog.ShowAsync(DialogService, appointment, CancelledBy.Patient))
+        {
+            Snackbar.Add("Appointment cancelled.", Severity.Success);
+            await LoadAsync();
+        }
+    }
+
+    private async Task MarkNoShowAsync(AppointmentDto appointment)
+    {
         var confirmed = await DialogService.ShowMessageBoxAsync(
-            "Cancel appointment",
-            $"Cancel the appointment of {appointment.PatientName} with Dr. {appointment.DoctorName} on {appointment.StartsAt:ddd dd MMM, HH:mm}?",
-            yesText: "Cancel appointment", cancelText: "Keep it");
+            "Mark no-show",
+            $"Mark {appointment.PatientName} as a no-show for the appointment with Dr. {appointment.DoctorName} on {appointment.StartsAt:ddd dd MMM, HH:mm}? This cannot be undone.",
+            yesText: "Mark no-show", cancelText: "Keep it");
         if (confirmed != true) return;
 
-        var result = await AppointmentsApi.CancelAsync(appointment.Id);
+        var result = await AppointmentsApi.MarkNoShowAsync(appointment.Id);
         if (result.Succeeded)
-            Snackbar.Add("Appointment cancelled.", Severity.Success);
+            Snackbar.Add("Appointment marked as no-show.", Severity.Success);
         else
             Snackbar.Add(result.Error!, Severity.Error);
 

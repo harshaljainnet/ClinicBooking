@@ -52,6 +52,7 @@ Ports (https): Web 7100, Doctors 7101, Patients 7102, Appointments 7103.
 - Specialties and qualifications are master data in Doctors (tables `Specialties`, `Qualifications`, managed on the Master data page). A doctor stores the text. Values doctors use cannot be renamed or deleted, only turned off. Delete-all keeps them.
 - Doctor leave lives in Doctors; booking, reschedule and free slots ask for it, so they need that service. Adding leave never changes appointments.
 - Change an `Appointment` only together with `Version++` (concurrency token).
+- `NoShow` is final and only from Scheduled once the start time has passed, with no reason. `CancelledBy` (required) and `CancelReason` (optional) are set only on cancel; a check constraint keeps them off other statuses.
 - The slot grid lives in `ClinicSchedule`. Double booking is also blocked by filtered unique indexes; keep both.
 - UI uses MudBlazor components, with loading, empty and error states. Format fees with `Money.Inr` (INR).
 - Do not load demo data unless asked. Delete-all endpoints (`DELETE api/<service>/all`) stay behind the `AllowDeleteAll` setting.

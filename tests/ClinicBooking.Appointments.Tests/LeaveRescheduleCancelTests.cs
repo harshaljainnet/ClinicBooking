@@ -57,9 +57,11 @@ public sealed class LeaveRescheduleCancelTests : IDisposable
         Assert.DoesNotContain(Tomorrow10, free);
     }
 
+    // Negative
     [Theory]
     [InlineData(AppointmentStatus.Cancelled)]
     [InlineData(AppointmentStatus.Completed)]
+    [InlineData(AppointmentStatus.NoShow)]
     public async Task Only_scheduled_appointments_can_be_rescheduled(AppointmentStatus status)
     {
         var appointment = await _f.AddAsync(1, 1, Tomorrow9, status);
@@ -145,6 +147,7 @@ public sealed class LeaveRescheduleCancelTests : IDisposable
         Assert.Empty(await _f.Db.Appointments.AsNoTracking().ToListAsync());
     }
 
+    // Positive
     [Fact]
     public async Task Cancel_all_touches_only_upcoming_scheduled_appointments_of_that_doctor_on_those_days()
     {
@@ -156,7 +159,7 @@ public sealed class LeaveRescheduleCancelTests : IDisposable
         var started = await _f.AddAsync(1, 1, BookingFixture.Now.AddHours(-1));
         var today = DateOnly.FromDateTime(BookingFixture.Now);
 
-        var outcome = await _f.Service.CancelDoctorDaysAsync(1, [today, Tomorrow], None);
+        var outcome = await _f.Service.CancelDoctorDaysAsync(1, [today, Tomorrow], reason: null, None);
 
         Assert.Equal(2, outcome.Cancelled);
         Assert.Equal(AppointmentStatus.Cancelled, first.Status);

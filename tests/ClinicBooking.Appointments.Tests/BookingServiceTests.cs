@@ -154,44 +154,49 @@ public class BookingServiceTests : IDisposable
 
     // ---- cancelling ----
 
+    // Positive
     [Fact]
     public async Task Cancelling_a_future_scheduled_appointment_works()
     {
         var appointment = await _f.AddAsync(1, 1, BookingFixture.Tomorrow9);
 
-        var outcome = await _f.Service.CancelAsync(appointment.Id, CancellationToken.None);
+        var outcome = await _f.Service.CancelAsync(appointment.Id, CancelledBy.Patient, null, CancellationToken.None);
 
         Assert.True(outcome.Succeeded);
         Assert.Equal(AppointmentStatus.Cancelled, appointment.Status);
     }
 
+    // Negative
     [Fact]
     public async Task Cancelling_an_unknown_appointment_reports_not_found()
     {
-        var outcome = await _f.Service.CancelAsync(999, CancellationToken.None);
+        var outcome = await _f.Service.CancelAsync(999, CancelledBy.Patient, null, CancellationToken.None);
 
         Assert.Equal(CancelError.NotFound, outcome.Error);
     }
 
+    // Negative
     [Theory]
     [InlineData(AppointmentStatus.Cancelled)]
     [InlineData(AppointmentStatus.Completed)]
+    [InlineData(AppointmentStatus.NoShow)]
     public async Task Only_scheduled_appointments_can_be_cancelled(AppointmentStatus status)
     {
         var appointment = await _f.AddAsync(1, 1, BookingFixture.Tomorrow9, status);
 
-        var outcome = await _f.Service.CancelAsync(appointment.Id, CancellationToken.None);
+        var outcome = await _f.Service.CancelAsync(appointment.Id, CancelledBy.Patient, null, CancellationToken.None);
 
         Assert.Equal(CancelError.NotScheduled, outcome.Error);
         Assert.Equal(status, appointment.Status);
     }
 
+    // Negative
     [Fact]
     public async Task An_appointment_that_has_already_started_cannot_be_cancelled()
     {
         var appointment = await _f.AddAsync(1, 1, new DateTime(2026, 12, 1, 9, 30, 0)); // "now" is 10:00
 
-        var outcome = await _f.Service.CancelAsync(appointment.Id, CancellationToken.None);
+        var outcome = await _f.Service.CancelAsync(appointment.Id, CancelledBy.Patient, null, CancellationToken.None);
 
         Assert.Equal(CancelError.AlreadyStarted, outcome.Error);
         Assert.Equal(AppointmentStatus.Scheduled, appointment.Status);
