@@ -169,7 +169,7 @@
             return;
         }
 
-        _error = result.Error;
         await LoadSlotsAsync(); // the slot may have just been taken; show what is free now
+        _error = result.Error; // set after the reload, which clears the error box
     }
 }

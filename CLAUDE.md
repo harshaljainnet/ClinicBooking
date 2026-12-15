@@ -27,7 +27,7 @@ Ports (https): Web 7100, Doctors 7101, Patients 7102, Appointments 7103.
 - `src/ClinicBooking.<Service>.{Api,Domain,Infrastructure}` for Doctors, Patients, Appointments
 - `src/ClinicBooking.Appointments.Application`: `AppointmentService` (rules and queries), DTOs, interfaces for the repository and the other services
 - `src/ClinicBooking.Web`: UI (`Components/Pages`), typed API clients (`Services`), UI models (`Models`)
-- `tests/ClinicBooking.Appointments.Tests`: schedule and booking rules
+- `tests/ClinicBooking.Appointments.Tests`: schedule and booking rules, plus the Web booking dialog's error message
 - `database/`: update (migrations), seed and reset scripts
 
 ## Architecture rules
