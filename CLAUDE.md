@@ -25,6 +25,7 @@ Ports (https): Web 7100, Doctors 7101, Patients 7102, Appointments 7103.
 
 ## Layout
 - `src/ClinicBooking.<Service>.{Api,Domain,Infrastructure}` for Doctors, Patients, Appointments
+- `src/ClinicBooking.Appointments.Application`: `AppointmentService` (rules and queries), DTOs, interfaces for the repository and the other services
 - `src/ClinicBooking.Web`: UI (`Components/Pages`), typed API clients (`Services`), UI models (`Models`)
 - `tests/ClinicBooking.Appointments.Tests`: schedule and booking rules
 - `database/`: update (migrations), seed and reset scripts
@@ -37,7 +38,9 @@ Ports (https): Web 7100, Doctors 7101, Patients 7102, Appointments 7103.
 - Appointments stores copies of doctor and patient names.
 
 ## Code conventions
-- Controllers use the DbContext directly. Put real business rules in a service class (see `Booking/BookingService.cs`). No MediatR, no generic repository, no new layer without a clear need.
+- Appointments is layered (Api → Application → Domain; Infrastructure implements the Application interfaces): controllers call only `AppointmentService`, and only Infrastructure uses EF or HTTP.
+- Doctors and Patients are not layered: controllers use the DbContext directly. Doctors gets the same layering in a later phase; Patients stays as it is.
+- No MediatR, no generic repository, no new layer without a clear need.
 - API errors are `ProblemDetails` with a message a user can read: the Web app shows `detail` as is.
 - Web API calls go through `ApiClientBase.SendAsync` and return `ApiResult`, so pages never crash.
 - Read-only queries use `AsNoTracking()`. Pass `CancellationToken` through.

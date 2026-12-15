@@ -1,5 +1,4 @@
-using ClinicBooking.Appointments.Api.Booking;
-using ClinicBooking.Appointments.Api.Clients;
+using ClinicBooking.Appointments.Application;
 using ClinicBooking.Appointments.Domain;
 using ClinicBooking.Appointments.Infrastructure;
 using Microsoft.Data.Sqlite;
@@ -44,7 +43,7 @@ public sealed class FakePatientsClient : IPatientsClient
 }
 
 /// <summary>
-/// A real <see cref="BookingService"/> on a throw-away SQLite database in memory.
+/// A real <see cref="AppointmentService"/> on a throw-away SQLite database in memory.
 /// "Now" is Tuesday 1 December 2026, 10:00.
 /// </summary>
 public sealed class BookingFixture : IDisposable
@@ -57,14 +56,14 @@ public sealed class BookingFixture : IDisposable
     public AppointmentsDbContext Db { get; }
     public FakeDoctorsClient Doctors { get; } = new();
     public FakePatientsClient Patients { get; } = new();
-    public BookingService Service { get; }
+    public AppointmentService Service { get; }
 
     public BookingFixture()
     {
         _connection.Open();
         Db = new AppointmentsDbContext(new DbContextOptionsBuilder<AppointmentsDbContext>().UseSqlite(_connection).Options);
         Db.Database.EnsureCreated();
-        Service = new BookingService(Db, Doctors, Patients, new FixedClock(Now));
+        Service = new AppointmentService(new AppointmentRepository(Db), Doctors, Patients, new FixedClock(Now));
     }
 
     public Task<BookingOutcome> BookAsync(int doctorId, int patientId, DateTime startsAt) =>

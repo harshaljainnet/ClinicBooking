@@ -1,35 +1,25 @@
-using ClinicBooking.Appointments.Api.Clients;
 using ClinicBooking.Appointments.Domain;
-using ClinicBooking.Appointments.Infrastructure;
-using Microsoft.Data.SqlClient;
-using Microsoft.EntityFrameworkCore;
 
-namespace ClinicBooking.Appointments.Api.Booking;
+namespace ClinicBooking.Appointments.Application;
 
-public enum BookingError { DoctorNotFound, DoctorInactive, PatientNotFound, InvalidSlot, DoctorBusy, PatientBusy }
-
-public record BookingOutcome(Appointment? Appointment, BookingError? Error = null, string? Message = null)
-{
-    public bool Succeeded => Appointment is not null;
-}
-
-public enum CancelError { NotFound, NotScheduled, AlreadyStarted }
-
-public record CancelOutcome(Appointment? Appointment, CancelError? Error = null, string? Message = null)
-{
-    public bool Succeeded => Error is null;
-}
-
-/// <summary>The booking rules. Controllers stay thin and this class is easy to unit test.</summary>
-public class BookingService(
-    AppointmentsDbContext db,
+/// <summary>The booking rules and the appointment queries. Controllers stay thin and this class is easy to unit test.</summary>
+public class AppointmentService(
+    IAppointmentRepository appointments,
     IDoctorsClient doctors,
     IPatientsClient patients,
     TimeProvider clock)
 {
+    private const string PatientBusyMessage = "The patient already has an appointment at that time.";
+
     private DateTime Now => clock.GetLocalNow().DateTime;
 
     private DateOnly LastBookableDay => ClinicSchedule.LastBookableDay(DateOnly.FromDateTime(Now));
+
+    public async Task<List<AppointmentResponse>> ListAsync(AppointmentFilter filter, CancellationToken ct) =>
+        (await appointments.ListAsync(filter, ct)).Select(AppointmentResponse.From).ToList();
+
+    public async Task<AppointmentResponse?> GetAsync(int id, CancellationToken ct) =>
+        await appointments.GetAsync(id, ct) is { } appointment ? AppointmentResponse.From(appointment) : null;
 
     public async Task<BookingOutcome> BookAsync(int doctorId, int patientId, DateTime startsAt, string? reason, CancellationToken ct)
     {
@@ -50,10 +40,10 @@ public class BookingService(
         var patient = await patients.GetAsync(patientId, ct);
         if (patient is null) return Fail(BookingError.PatientNotFound, "The selected patient does not exist.");
 
-        if (await IsBusy(a => a.DoctorId == doctorId, startsAt, ct))
+        if (await appointments.IsDoctorBusyAsync(doctorId, startsAt, ct))
             return Fail(BookingError.DoctorBusy, "The doctor is already booked at that time.");
-        if (await IsBusy(a => a.PatientId == patientId, startsAt, ct))
-            return Fail(BookingError.PatientBusy, "The patient already has an appointment at that time.");
+        if (await appointments.IsPatientBusyAsync(patientId, startsAt, ct))
+            return Fail(BookingError.PatientBusy, PatientBusyMessage);
 
         var appointment = new Appointment
         {
@@ -65,15 +55,16 @@ public class BookingService(
             Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim()
         };
 
-        db.Appointments.Add(appointment);
         try
         {
-            await db.SaveChangesAsync(ct);
+            await appointments.AddAsync(appointment, ct);
         }
-        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
+        catch (SlotTakenException ex)
         {
             // Someone booked the same slot between our check and the save. The unique indexes caught it.
-            return Fail(BookingError.DoctorBusy, "That time was just taken. Please choose another time.");
+            return ex.Clash == SlotClash.Patient
+                ? Fail(BookingError.PatientBusy, PatientBusyMessage)
+                : Fail(BookingError.DoctorBusy, "That time was just taken. Please choose another time.");
         }
 
         return new BookingOutcome(appointment);
@@ -81,7 +72,7 @@ public class BookingService(
 
     public async Task<CancelOutcome> CancelAsync(int id, CancellationToken ct)
     {
-        var appointment = await db.Appointments.FirstOrDefaultAsync(a => a.Id == id, ct);
+        var appointment = await appointments.GetForUpdateAsync(id, ct);
         if (appointment is null)
             return new CancelOutcome(null, CancelError.NotFound);
         if (appointment.Status != AppointmentStatus.Scheduled)
@@ -90,7 +81,7 @@ public class BookingService(
             return new CancelOutcome(appointment, CancelError.AlreadyStarted, "This appointment has already started and can no longer be cancelled.");
 
         appointment.Status = AppointmentStatus.Cancelled;
-        await db.SaveChangesAsync(ct);
+        await appointments.SaveChangesAsync(ct);
         return new CancelOutcome(appointment);
     }
 
@@ -99,28 +90,15 @@ public class BookingService(
     {
         if (day > LastBookableDay) return [];
 
-        var taken = await db.Appointments
-            .Where(a => a.DoctorId == doctorId && a.Status != AppointmentStatus.Cancelled
-                        && a.StartsAt >= day.ToDateTime(TimeOnly.MinValue) && a.StartsAt < day.AddDays(1).ToDateTime(TimeOnly.MinValue))
-            .Select(a => a.StartsAt)
-            .ToListAsync(ct);
+        var taken = await appointments.GetBookedTimesAsync(doctorId, day, ct);
 
         var now = Now;
         return ClinicSchedule.SlotsOf(day).Where(s => s > now && !taken.Contains(s)).ToList();
     }
 
     /// <summary>Upcoming scheduled appointments of a doctor and/or a patient. Used by the other services before they delete a record.</summary>
-    public Task<int> CountUpcomingAsync(int? doctorId, int? patientId, CancellationToken ct)
-    {
-        var now = Now;
-        var query = db.Appointments.Where(a => a.Status == AppointmentStatus.Scheduled && a.StartsAt > now);
-        if (doctorId is not null) query = query.Where(a => a.DoctorId == doctorId);
-        if (patientId is not null) query = query.Where(a => a.PatientId == patientId);
-        return query.CountAsync(ct);
-    }
-
-    private Task<bool> IsBusy(System.Linq.Expressions.Expression<Func<Appointment, bool>> who, DateTime startsAt, CancellationToken ct) =>
-        db.Appointments.Where(who).AnyAsync(a => a.StartsAt == startsAt && a.Status != AppointmentStatus.Cancelled, ct);
+    public Task<int> CountUpcomingAsync(int? doctorId, int? patientId, CancellationToken ct) =>
+        appointments.CountScheduledAfterAsync(doctorId, patientId, Now, ct);
 
     private static BookingOutcome Fail(BookingError error, string message) => new(null, error, message);
 }

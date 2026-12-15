@@ -1,5 +1,4 @@
-using ClinicBooking.Appointments.Api.Booking;
-using ClinicBooking.Appointments.Api.Clients;
+using ClinicBooking.Appointments.Application;
 using ClinicBooking.Appointments.Domain;
 
 namespace ClinicBooking.Appointments.Tests;

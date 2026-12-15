@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
-using ClinicBooking.Appointments.Api.Booking;
-using ClinicBooking.Appointments.Api.Clients;
+using ClinicBooking.Appointments.Api;
+using ClinicBooking.Appointments.Application;
 using ClinicBooking.Appointments.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
@@ -32,7 +32,8 @@ builder.Services.AddHttpClient<IPatientsClient, PatientsClient>(c =>
 });
 
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddScoped<BookingService>();
+builder.Services.AddScoped<IAppointmentRepository, AppointmentRepository>();
+builder.Services.AddScoped<AppointmentService>();
 
 builder.Services.AddExceptionHandler<DependencyExceptionHandler>();
 builder.Services.AddProblemDetails();

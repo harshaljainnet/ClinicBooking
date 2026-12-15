@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using ClinicBooking.Appointments.Domain;
 
-namespace ClinicBooking.Appointments.Api.Contracts;
+namespace ClinicBooking.Appointments.Application;
 
 public record AppointmentResponse(
     int Id,
@@ -12,7 +12,11 @@ public record AppointmentResponse(
     DateTime StartsAt,
     DateTime EndsAt,
     AppointmentStatus Status,
-    string? Reason);
+    string? Reason)
+{
+    public static AppointmentResponse From(Appointment a) =>
+        new(a.Id, a.DoctorId, a.DoctorName, a.PatientId, a.PatientName, a.StartsAt, a.EndsAt, a.Status, a.Reason);
+}
 
 public record CountResponse(int Count);
 
@@ -29,3 +33,6 @@ public class BookAppointmentRequest
     [StringLength(500)]
     public string? Reason { get; set; }
 }
+
+/// <summary>Filters for listing appointments. A null value does not filter; From and To are whole days, both included.</summary>
+public record AppointmentFilter(int? DoctorId, int? PatientId, AppointmentStatus? Status, DateOnly? From, DateOnly? To);

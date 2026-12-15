@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <ProjectReference Include="..\ClinicBooking.Appointments.Domain\ClinicBooking.Appointments.Domain.csproj" />
+    <ProjectReference Include="..\ClinicBooking.Appointments.Application\ClinicBooking.Appointments.Application.csproj" />
   </ItemGroup>
 
   <ItemGroup>

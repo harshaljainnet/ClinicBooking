@@ -1,7 +1,8 @@
+using ClinicBooking.Appointments.Application;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 
-namespace ClinicBooking.Appointments.Api.Clients;
+namespace ClinicBooking.Appointments.Api;
 
 /// <summary>Turns "another service is down" into a clear 503 instead of a 500.</summary>
 public sealed class DependencyExceptionHandler : IExceptionHandler

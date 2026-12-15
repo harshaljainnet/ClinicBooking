@@ -7,6 +7,9 @@ public class AppointmentsDbContext(DbContextOptions<AppointmentsDbContext> optio
 {
     public const string Schema = "appointments";
 
+    public const string DoctorSlotIndex = "UX_Appointments_Doctor_Slot";
+    public const string PatientSlotIndex = "UX_Appointments_Patient_Slot";
+
     public DbSet<Appointment> Appointments => Set<Appointment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -26,9 +29,9 @@ public class AppointmentsDbContext(DbContextOptions<AppointmentsDbContext> optio
 
             // A doctor or a patient can have only one active appointment per time slot,
             // even when two bookings arrive together.
-            e.HasIndex(a => new { a.DoctorId, a.StartsAt }, "UX_Appointments_Doctor_Slot")
+            e.HasIndex(a => new { a.DoctorId, a.StartsAt }, DoctorSlotIndex)
                 .IsUnique().HasFilter("[Status] <> 'Cancelled'");
-            e.HasIndex(a => new { a.PatientId, a.StartsAt }, "UX_Appointments_Patient_Slot")
+            e.HasIndex(a => new { a.PatientId, a.StartsAt }, PatientSlotIndex)
                 .IsUnique().HasFilter("[Status] <> 'Cancelled'");
         });
     }
