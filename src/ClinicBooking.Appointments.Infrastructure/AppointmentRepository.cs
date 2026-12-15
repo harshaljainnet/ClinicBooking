@@ -49,12 +49,34 @@ public sealed class AppointmentRepository(AppointmentsDbContext db) : IAppointme
         return query.CountAsync(ct);
     }
 
-    public async Task AddAsync(Appointment appointment, CancellationToken ct)
+    public async Task<List<Appointment>> GetScheduledForUpdateAsync(
+        int doctorId, IReadOnlyCollection<DateOnly> days, DateTime after, CancellationToken ct)
+    {
+        var appointments = await db.Appointments
+            .Where(a => a.DoctorId == doctorId && a.Status == AppointmentStatus.Scheduled && a.StartsAt > after)
+            .OrderBy(a => a.StartsAt)
+            .ToListAsync(ct);
+
+        return appointments.Where(a => days.Contains(DateOnly.FromDateTime(a.StartsAt))).ToList();
+    }
+
+    public Task<int> DeleteAllAsync(CancellationToken ct) => db.Appointments.ExecuteDeleteAsync(ct);
+
+    public Task AddAsync(Appointment appointment, CancellationToken ct)
     {
         db.Appointments.Add(appointment);
+        return SaveChangesAsync(ct);
+    }
+
+    public async Task SaveChangesAsync(CancellationToken ct)
+    {
         try
         {
             await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new ConcurrentChangeException(ex);
         }
         // 2601 and 2627 are SQL Server's duplicate key errors.
         catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 } sql
@@ -63,8 +85,6 @@ public sealed class AppointmentRepository(AppointmentsDbContext db) : IAppointme
             throw new SlotTakenException(clash, ex);
         }
     }
-
-    public Task SaveChangesAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 
     /// <summary>Which slot index a duplicate key message names. Null when it names neither.</summary>
     public static SlotClash? SlotClashOf(string errorMessage)

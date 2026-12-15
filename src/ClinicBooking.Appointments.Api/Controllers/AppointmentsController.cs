@@ -53,6 +53,43 @@ public class AppointmentsController(AppointmentService appointments) : Controlle
         return Problem(statusCode: status, title: "Appointment could not be booked", detail: outcome.Message);
     }
 
+    /// <summary>Deletes every appointment. Only where the AllowDeleteAll setting is on, because there is no sign-in yet.</summary>
+    [HttpDelete("all")]
+    public async Task<ActionResult<CountResponse>> DeleteAll([FromServices] IConfiguration configuration, CancellationToken ct)
+    {
+        if (!configuration.GetValue<bool>("AllowDeleteAll"))
+            return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Not allowed",
+                detail: "Deleting all data is switched off here.");
+
+        return new CountResponse(await appointments.DeleteAllAsync(ct));
+    }
+
+    [HttpPost("{id:int}/reschedule")]
+    public async Task<ActionResult<AppointmentResponse>> Reschedule(int id, RescheduleRequest request, CancellationToken ct)
+    {
+        var outcome = await appointments.RescheduleAsync(id, request.StartsAt, ct);
+
+        if (outcome.Succeeded)
+            return AppointmentResponse.From(outcome.Appointment!);
+        if (outcome.Error is RescheduleError.NotFound)
+            return NotFound();
+
+        var status = outcome.Error is RescheduleError.InvalidSlot or RescheduleError.DoctorUnavailable
+            ? StatusCodes.Status422UnprocessableEntity
+            : StatusCodes.Status409Conflict;
+        return Problem(statusCode: status, title: "Appointment could not be rescheduled", detail: outcome.Message);
+    }
+
+    /// <summary>Cancels all of a doctor's upcoming appointments on the given days.</summary>
+    [HttpPost("cancel-doctor-days")]
+    public async Task<ActionResult<CountResponse>> CancelDoctorDays(CancelDoctorDaysRequest request, CancellationToken ct)
+    {
+        var outcome = await appointments.CancelDoctorDaysAsync(request.DoctorId, request.Dates, ct);
+        return outcome.Succeeded
+            ? new CountResponse(outcome.Cancelled)
+            : Problem(statusCode: StatusCodes.Status409Conflict, title: "Appointments could not be cancelled", detail: outcome.Error);
+    }
+
     [HttpPost("{id:int}/cancel")]
     public async Task<ActionResult<AppointmentResponse>> Cancel(int id, CancellationToken ct)
     {

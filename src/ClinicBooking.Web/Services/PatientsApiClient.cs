@@ -16,4 +16,7 @@ public sealed class PatientsApiClient(HttpClient http) : ApiClientBase(http, "Pa
 
     public Task<ApiResult<object>> DeleteAsync(int id) =>
         SendAsync<object>(() => Http.DeleteAsync($"api/patients/{id}"));
+
+    public Task<ApiResult<object>> DeleteAllAsync() =>
+        SendAsync<object>(() => Http.DeleteAsync("api/patients/all"));
 }

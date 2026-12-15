@@ -1,4 +1,4 @@
-using ClinicBooking.Doctors.Api.Clients;
+using ClinicBooking.Doctors.Application;
 using ClinicBooking.Doctors.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
@@ -23,6 +23,11 @@ builder.Services.AddHttpClient<IAppointmentsClient, AppointmentsClient>(c =>
     c.Timeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Services:TimeoutSeconds", 5));
 });
 
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<IDoctorRepository, DoctorRepository>();
+builder.Services.AddScoped<DoctorService>();
+
+builder.Services.AddProblemDetails();
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks().AddDbContextCheck<DoctorsDbContext>("database");

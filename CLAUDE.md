@@ -15,7 +15,8 @@ This is an early base version that will keep growing.
 dotnet build --nologo --verbosity quiet
 dotnet test --nologo --verbosity quiet
 
-# seed an empty database; use 03-reset.sql + 02-seed.sql to reset (deletes all data)
+# the database starts empty; the app's "Delete all data" page (or 03-reset.sql) empties it again
+# optional demo data, only when asked for:
 sqlcmd -S "(localdb)\MSSQLLocalDB" -b -i database/02-seed.sql
 
 # new migration for one service (run `dotnet tool restore` once first)
@@ -25,9 +26,10 @@ Ports (https): Web 7100, Doctors 7101, Patients 7102, Appointments 7103.
 
 ## Layout
 - `src/ClinicBooking.<Service>.{Api,Domain,Infrastructure}` for Doctors, Patients, Appointments
-- `src/ClinicBooking.Appointments.Application`: `AppointmentService` (rules and queries), DTOs, interfaces for the repository and the other services
+- `src/ClinicBooking.{Appointments,Doctors}.Application`: `AppointmentService` / `DoctorService` (rules and queries), DTOs, interfaces for the repository and the other services
 - `src/ClinicBooking.Web`: UI (`Components/Pages`), typed API clients (`Services`), UI models (`Models`)
-- `tests/ClinicBooking.Appointments.Tests`: schedule and booking rules, plus the Web booking dialog's error message
+- `tests/ClinicBooking.Appointments.Tests`: schedule, booking, reschedule and cancel rules, plus the Web booking dialog's error message
+- `tests/ClinicBooking.Doctors.Tests`: doctor and leave rules
 - `database/`: update (migrations), seed and reset scripts
 
 ## Architecture rules
@@ -38,15 +40,18 @@ Ports (https): Web 7100, Doctors 7101, Patients 7102, Appointments 7103.
 - Appointments stores copies of doctor and patient names.
 
 ## Code conventions
-- Appointments is layered (Api → Application → Domain; Infrastructure implements the Application interfaces): controllers call only `AppointmentService`, and only Infrastructure uses EF or HTTP.
-- Doctors and Patients are not layered: controllers use the DbContext directly. Doctors gets the same layering in a later phase; Patients stays as it is.
+- Appointments and Doctors are layered (Api → Application → Domain; Infrastructure implements the Application interfaces): controllers call only the service, and only Infrastructure uses EF or HTTP.
+- Patients is not layered and stays that way: its controller uses the DbContext directly.
 - No MediatR, no generic repository, no new layer without a clear need.
 - API errors are `ProblemDetails` with a message a user can read: the Web app shows `detail` as is.
 - Web API calls go through `ApiClientBase.SendAsync` and return `ApiResult`, so pages never crash.
 - Read-only queries use `AsNoTracking()`. Pass `CancellationToken` through.
 - Appointment times are local clinic time. Get "now" from the injected `TimeProvider`, not `DateTime.Now`, in booking logic.
+- Doctor leave lives in Doctors; booking, reschedule and free slots ask for it, so they need that service. Adding leave never changes appointments.
+- Change an `Appointment` only together with `Version++` (concurrency token).
 - The slot grid lives in `ClinicSchedule`. Double booking is also blocked by filtered unique indexes; keep both.
 - UI uses MudBlazor components, with loading, empty and error states. Format fees with `Money.Inr` (INR).
+- Do not load demo data unless asked. Delete-all endpoints (`DELETE api/<service>/all`) stay behind the `AllowDeleteAll` setting.
 - Seed data uses Indian names and `@dummyclinicappdemo.com` emails. Never use real personal data.
 
 ## Working rules

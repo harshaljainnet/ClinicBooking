@@ -9,6 +9,11 @@ public sealed class DoctorsClient(HttpClient http) : IDoctorsClient
 {
     public Task<DoctorInfo?> GetAsync(int id, CancellationToken ct) =>
         RemoteLookup.GetAsync<DoctorInfo>(http, $"api/doctors/{id}", "Doctors service", ct);
+
+    // Not knowing the leave days must never count as "no leave", so a missing answer is an error.
+    public async Task<List<DateOnly>> GetLeaveDaysAsync(int id, DateOnly from, DateOnly to, CancellationToken ct) =>
+        await RemoteLookup.GetAsync<List<DateOnly>>(http, $"api/doctors/{id}/leaves?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}", "Doctors service", ct)
+        ?? throw new DependencyUnavailableException("Doctors service");
 }
 
 public sealed class PatientsClient(HttpClient http) : IPatientsClient

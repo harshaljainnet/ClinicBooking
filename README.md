@@ -13,21 +13,20 @@ First time on a machine, in this order:
 # 2. create the database and tables (EF Core migrations)
 .\database\update.ps1
 
-# 3. add the starting data
-sqlcmd -S "(localdb)\MSSQLLocalDB" -b -i database/02-seed.sql
-
-# 4. build and start the APIs and the Web app
+# 3. build and start the APIs and the Web app
 .\start.ps1
 ```
+
+The app starts empty: add doctors and patients on their pages. **Delete all data** in the menu empties it again.
 
 After that, `.\start.ps1` is enough: it applies any new migrations before starting.
 
 The Web app runs at https://localhost:7100. Stop everything with `.\stop.ps1`.
 
-For another SQL Server, pass `-ConnectionString` to `set-connection.ps1` and change `-S` in the `sqlcmd` line.
+For another SQL Server, pass `-ConnectionString` to `set-connection.ps1` and change `-S` in any `sqlcmd` line.
 
 ### Database created before migrations
-A `ClinicBooking` database made by the old `01-create.sql` cannot be upgraded. Drop it (this deletes its data), then run steps 2 and 3:
+A `ClinicBooking` database made by the old `01-create.sql` cannot be upgraded. Drop it (this deletes its data), then run step 2:
 
 ```powershell
 .\stop.ps1

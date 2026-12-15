@@ -8,6 +8,7 @@ public class DoctorsDbContext(DbContextOptions<DoctorsDbContext> options) : DbCo
     public const string Schema = "doctors";
 
     public DbSet<Doctor> Doctors => Set<Doctor>();
+    public DbSet<DoctorLeave> Leaves => Set<DoctorLeave>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -24,6 +25,13 @@ public class DoctorsDbContext(DbContextOptions<DoctorsDbContext> options) : DbCo
             e.Property(d => d.ConsultationFee).HasPrecision(10, 2);
             e.Property(d => d.IsActive).HasDefaultValue(true);
             e.HasIndex(d => d.Email, "UQ_Doctors_Email").IsUnique();
+        });
+
+        modelBuilder.Entity<DoctorLeave>(e =>
+        {
+            e.ToTable("DoctorLeaves", Schema);
+            e.HasIndex(l => new { l.DoctorId, l.Date }, "UQ_DoctorLeaves_Doctor_Date").IsUnique();
+            e.HasOne<Doctor>().WithMany().HasForeignKey(l => l.DoctorId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

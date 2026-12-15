@@ -1,0 +1,194 @@
+@page "/doctors/{DoctorId:int}/unavailable"
+
+@inject DoctorsApiClient DoctorsApi
+@inject AppointmentsApiClient AppointmentsApi
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<PageTitle>Unavailable days</PageTitle>
+
+<MudButton Href="/doctors" StartIcon="@Icons.Material.Filled.ArrowBack" Class="mb-2">Doctors</MudButton>
+<MudText Typo="Typo.h4" Class="mb-4">@(_doctor is null ? "Unavailable days" : $"{_doctor.FullName}: unavailable days")</MudText>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate />
+}
+else if (_loadError is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined">
+        @_loadError
+        <MudButton Size="Size.Small" Color="Color.Error" OnClick="LoadAsync" Class="ml-2">Try again</MudButton>
+    </MudAlert>
+}
+else
+{
+    <MudPaper Outlined Class="pa-4 mb-4">
+        <MudStack Row AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+            <MudDateRangePicker @bind-DateRange="_range" Label="Days the doctor is away" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                MinDate="DateTime.Today" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddLeaveAsync"
+                       Disabled="@(_busy || _range?.Start is null || _range.End is null)">
+                Mark unavailable
+            </MudButton>
+        </MudStack>
+
+        @if (_leaveDays.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary">No unavailable days from today on.</MudText>
+        }
+        else
+        {
+            <MudStack Row Wrap="Wrap.Wrap" Spacing="1">
+                @foreach (var day in _leaveDays)
+                {
+                    <MudChip T="string" OnClose="() => RemoveLeaveAsync(day)">@day.ToString("ddd dd MMM")</MudChip>
+                }
+            </MudStack>
+        }
+    </MudPaper>
+
+    <MudStack Row Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-2">
+        <MudText Typo="Typo.h6">Appointments to handle (@_affected.Count)</MudText>
+        @if (_affected.Count > 0)
+        {
+            <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.EventBusy"
+                       OnClick="CancelAllAsync" Disabled="_busy">
+                Cancel all remaining
+            </MudButton>
+        }
+    </MudStack>
+
+    <MudTable T="AppointmentDto" Items="_affected" Hover Outlined Elevation="0">
+        <HeaderContent>
+            <MudTh>When</MudTh>
+            <MudTh>Patient</MudTh>
+            <MudTh>Reason</MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="When">@context.StartsAt.ToString("ddd dd MMM, HH:mm")</MudTd>
+            <MudTd DataLabel="Patient">@context.PatientName</MudTd>
+            <MudTd DataLabel="Reason">@context.Reason</MudTd>
+            <MudTd Style="text-align:right; white-space:nowrap">
+                <MudButton Size="Size.Small" Color="Color.Primary" OnClick="() => RescheduleAsync(context)">Reschedule</MudButton>
+                <MudButton Size="Size.Small" Color="Color.Error" OnClick="() => CancelAsync(context)">Cancel</MudButton>
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText Class="pa-4">No appointments are booked on the unavailable days.</MudText>
+        </NoRecordsContent>
+    </MudTable>
+}
+
+@code {
+    [Parameter] public int DoctorId { get; set; }
+
+    private DoctorDto? _doctor;
+    private List<DateOnly> _leaveDays = [];
+    private List<AppointmentDto> _affected = [];
+    private DateRange? _range;
+    private bool _loading = true;
+    private bool _busy;
+    private string? _loadError;
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loadError = null;
+
+        var doctor = await DoctorsApi.GetAsync(DoctorId);
+        var leave = await DoctorsApi.GetLeaveDaysAsync(DoctorId);
+        var scheduled = await AppointmentsApi.GetScheduledAsync(DoctorId);
+        _loadError = doctor.Error ?? leave.Error ?? scheduled.Error;
+
+        if (_loadError is null)
+        {
+            _doctor = doctor.Value;
+            _leaveDays = leave.Value ?? [];
+            _affected = (scheduled.Value ?? [])
+                .Where(a => a.CanCancel && _leaveDays.Contains(DateOnly.FromDateTime(a.StartsAt)))
+                .ToList();
+        }
+
+        _loading = false;
+    }
+
+    private async Task AddLeaveAsync()
+    {
+        _busy = true;
+        var result = await DoctorsApi.AddLeaveAsync(DoctorId,
+            DateOnly.FromDateTime(_range!.Start!.Value), DateOnly.FromDateTime(_range.End!.Value));
+        _busy = false;
+
+        if (!result.Succeeded)
+        {
+            Snackbar.Add(result.Error!, Severity.Error);
+            return;
+        }
+
+        _range = null;
+        Snackbar.Add("Marked unavailable. New bookings on these days are blocked.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task RemoveLeaveAsync(DateOnly day)
+    {
+        var result = await DoctorsApi.RemoveLeaveAsync(DoctorId, day);
+        if (result.Succeeded)
+            Snackbar.Add($"{day:ddd dd MMM} is open for booking again.", Severity.Success);
+        else
+            Snackbar.Add(result.Error!, Severity.Error);
+
+        await LoadAsync();
+    }
+
+    private async Task RescheduleAsync(AppointmentDto appointment)
+    {
+        if (await RescheduleDialog.ShowAsync(DialogService, appointment))
+        {
+            Snackbar.Add("Appointment rescheduled.", Severity.Success);
+            await LoadAsync();
+        }
+    }
+
+    private async Task CancelAsync(AppointmentDto appointment)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Cancel appointment",
+            $"Cancel the appointment of {appointment.PatientName} on {appointment.StartsAt:ddd dd MMM, HH:mm}?",
+            yesText: "Cancel appointment", cancelText: "Keep it");
+        if (confirmed != true) return;
+
+        var result = await AppointmentsApi.CancelAsync(appointment.Id);
+        if (result.Succeeded)
+            Snackbar.Add("Appointment cancelled.", Severity.Success);
+        else
+            Snackbar.Add(result.Error!, Severity.Error);
+
+        await LoadAsync();
+    }
+
+    private async Task CancelAllAsync()
+    {
+        var names = string.Join(", ", _affected.Select(a => $"{a.PatientName} ({a.StartsAt:dd MMM HH:mm})"));
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Cancel all remaining",
+            $"Cancel {_affected.Count} appointment(s): {names}? Please tell these patients.",
+            yesText: "Cancel appointments", cancelText: "Keep them");
+        if (confirmed != true) return;
+
+        _busy = true;
+        var dates = _affected.Select(a => DateOnly.FromDateTime(a.StartsAt)).Distinct().ToList();
+        var result = await AppointmentsApi.CancelDoctorDaysAsync(DoctorId, dates);
+        _busy = false;
+
+        if (result.Succeeded)
+            Snackbar.Add($"{result.Value!.Count} appointment(s) cancelled.", Severity.Success);
+        else
+            Snackbar.Add(result.Error!, Severity.Error);
+
+        await LoadAsync();
+    }
+}

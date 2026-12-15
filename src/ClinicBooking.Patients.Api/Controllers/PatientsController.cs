@@ -58,6 +58,17 @@ public class PatientsController(PatientsDbContext db, IAppointmentsClient appoin
         return ToResponse(patient);
     }
 
+    /// <summary>Deletes every patient. Only where the AllowDeleteAll setting is on, because there is no sign-in yet.</summary>
+    [HttpDelete("all")]
+    public async Task<ActionResult<int>> DeleteAll([FromServices] IConfiguration configuration, CancellationToken ct)
+    {
+        if (!configuration.GetValue<bool>("AllowDeleteAll"))
+            return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Not allowed",
+                detail: "Deleting all data is switched off here.");
+
+        return await db.Patients.ExecuteDeleteAsync(ct);
+    }
+
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
     {

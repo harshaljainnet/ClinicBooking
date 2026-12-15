@@ -78,6 +78,8 @@ else
                 </MudChip>
             </MudTd>
             <MudTd Style="text-align:right; white-space:nowrap">
+                <MudIconButton Icon="@Icons.Material.Filled.EventBusy" Size="Size.Small" aria-label="Unavailable days"
+                               title="Unavailable days" Href="@($"/doctors/{context.Id}/unavailable")" />
                 <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" aria-label="Edit"
                                OnClick="() => OpenDialogAsync(context)" />
                 <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" aria-label="Delete"

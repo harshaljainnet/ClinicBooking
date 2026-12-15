@@ -25,6 +25,7 @@ public class AppointmentsDbContext(DbContextOptions<AppointmentsDbContext> optio
             e.Property(a => a.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(a => a.Reason).HasMaxLength(500);
             e.Property(a => a.StartsAt).HasPrecision(0);
+            e.Property(a => a.Version).HasDefaultValue(0).IsConcurrencyToken();
             e.Ignore(a => a.EndsAt);
 
             // A doctor or a patient can have only one active appointment per time slot,

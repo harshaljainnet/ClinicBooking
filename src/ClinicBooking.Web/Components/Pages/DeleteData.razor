@@ -1,0 +1,70 @@
+@page "/delete-data"
+
+@inject AppointmentsApiClient AppointmentsApi
+@inject PatientsApiClient PatientsApi
+@inject DoctorsApiClient DoctorsApi
+
+<PageTitle>Delete all data</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Delete all data</MudText>
+
+<MudPaper Outlined Class="pa-4" MaxWidth="600px">
+    <MudAlert Severity="Severity.Warning" Class="mb-4">
+        This permanently deletes all appointments, all patients and all doctors, including unavailable days.
+        It cannot be undone.
+    </MudAlert>
+
+    <MudTextField @bind-Value="_typed" Label="Type DELETE to confirm" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate />
+
+    <MudButton Variant="Variant.Filled" Color="Color.Error" StartIcon="@Icons.Material.Filled.DeleteForever" Class="mt-3"
+               OnClick="DeleteAsync" Disabled="@(_busy || _typed != "DELETE")">
+        @(_busy ? "Deleting..." : "Delete all data")
+    </MudButton>
+
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mt-4">@_error</MudAlert>
+    }
+    @if (_done)
+    {
+        <MudAlert Severity="Severity.Success" Class="mt-4">All data was deleted.</MudAlert>
+    }
+</MudPaper>
+
+@code {
+    private string? _typed;
+    private string? _error;
+    private bool _busy;
+    private bool _done;
+
+    private async Task DeleteAsync()
+    {
+        _busy = true;
+        _done = false;
+        _error = await DeleteEverythingAsync();
+        _done = _error is null;
+        _typed = null;
+        _busy = false;
+    }
+
+    /// <summary>Returns what went wrong, or null.</summary>
+    private async Task<string?> DeleteEverythingAsync()
+    {
+        // Better to delete nothing than only a part, so all three services must be up first.
+        var online = await Task.WhenAll(AppointmentsApi.IsOnlineAsync(), PatientsApi.IsOnlineAsync(), DoctorsApi.IsOnlineAsync());
+        if (online.Contains(false))
+            return "Not all services are reachable, so nothing was deleted. Please try again.";
+
+        // Appointments go first: they refer to the doctors and patients.
+        var appointments = await AppointmentsApi.DeleteAllAsync();
+        if (!appointments.Succeeded) return $"Nothing was deleted. {appointments.Error}";
+
+        var patients = await PatientsApi.DeleteAllAsync();
+        if (!patients.Succeeded) return $"Appointments were deleted, patients and doctors were not. {patients.Error}";
+
+        var doctors = await DoctorsApi.DeleteAllAsync();
+        if (!doctors.Succeeded) return $"Appointments and patients were deleted, doctors were not. {doctors.Error}";
+
+        return null;
+    }
+}

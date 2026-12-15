@@ -59,6 +59,12 @@ namespace ClinicBooking.Appointments.Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.HasKey("Id");
 
                     b.HasIndex(new[] { "DoctorId", "StartsAt" }, "UX_Appointments_Doctor_Slot")

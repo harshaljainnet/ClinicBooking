@@ -1,6 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace ClinicBooking.Doctors.Api.Contracts;
+using ClinicBooking.Doctors.Domain;
+
+namespace ClinicBooking.Doctors.Application;
 
 public record DoctorResponse(
     int Id,
@@ -12,7 +14,11 @@ public record DoctorResponse(
     string? Phone,
     int YearsOfExperience,
     decimal ConsultationFee,
-    bool IsActive);
+    bool IsActive)
+{
+    public static DoctorResponse From(Doctor d) =>
+        new(d.Id, d.FirstName, d.LastName, d.Specialty, d.Qualification, d.Email, d.Phone, d.YearsOfExperience, d.ConsultationFee, d.IsActive);
+}
 
 public class DoctorRequest
 {
@@ -43,3 +49,13 @@ public class DoctorRequest
 
     public bool IsActive { get; set; } = true;
 }
+
+/// <summary>Days on which a doctor is not available, both ends included.</summary>
+public class AddLeaveRequest
+{
+    public DateOnly From { get; set; }
+    public DateOnly To { get; set; }
+}
+
+/// <summary>Filters for listing doctors. A null value does not filter.</summary>
+public record DoctorFilter(string? Search, string? Specialty, bool? IsActive);

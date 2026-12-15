@@ -68,6 +68,11 @@ else
                 <MudChip T="string" Size="Size.Small" Color="@StatusColor(context.Status)">@context.Status</MudChip>
             </MudTd>
             <MudTd Style="text-align:right; white-space:nowrap">
+                @if (context.CanReschedule)
+                {
+                    <MudButton Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Update"
+                               OnClick="() => RescheduleAsync(context)">Reschedule</MudButton>
+                }
                 @if (context.CanCancel)
                 {
                     <MudButton Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Filled.EventBusy"
@@ -146,6 +151,15 @@ else
         if (result is { Canceled: false })
         {
             Snackbar.Add("Appointment booked.", Severity.Success);
+            await LoadAsync();
+        }
+    }
+
+    private async Task RescheduleAsync(AppointmentDto appointment)
+    {
+        if (await RescheduleDialog.ShowAsync(DialogService, appointment))
+        {
+            Snackbar.Add("Appointment rescheduled.", Severity.Success);
             await LoadAsync();
         }
     }

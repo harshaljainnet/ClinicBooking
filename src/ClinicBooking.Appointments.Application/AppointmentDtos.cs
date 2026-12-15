@@ -34,5 +34,19 @@ public class BookAppointmentRequest
     public string? Reason { get; set; }
 }
 
+public class RescheduleRequest
+{
+    public DateTime StartsAt { get; set; }
+}
+
+public class CancelDoctorDaysRequest
+{
+    [Range(1, int.MaxValue, ErrorMessage = "Please select a doctor.")]
+    public int DoctorId { get; set; }
+
+    [Required, MinLength(1, ErrorMessage = "Please select at least one day."), MaxLength(100)]
+    public List<DateOnly> Dates { get; set; } = [];
+}
+
 /// <summary>Filters for listing appointments. A null value does not filter; From and To are whole days, both included.</summary>
 public record AppointmentFilter(int? DoctorId, int? PatientId, AppointmentStatus? Status, DateOnly? From, DateOnly? To);

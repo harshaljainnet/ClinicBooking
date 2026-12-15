@@ -1,106 +1,92 @@
-using ClinicBooking.Doctors.Api.Clients;
-using ClinicBooking.Doctors.Api.Contracts;
-using ClinicBooking.Doctors.Domain;
-using ClinicBooking.Doctors.Infrastructure;
+using ClinicBooking.Doctors.Application;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace ClinicBooking.Doctors.Api.Controllers;
 
 [ApiController]
 [Route("api/doctors")]
-public class DoctorsController(DoctorsDbContext db, IAppointmentsClient appointments) : ControllerBase
+public class DoctorsController(DoctorService doctors) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<List<DoctorResponse>>> GetAll(
-        [FromQuery] string? search, [FromQuery] string? specialty, [FromQuery] bool? isActive, CancellationToken ct)
-    {
-        var query = db.Doctors.AsNoTracking();
-
-        if (!string.IsNullOrWhiteSpace(search))
-            query = query.Where(d => (d.FirstName + " " + d.LastName).Contains(search));
-        if (!string.IsNullOrWhiteSpace(specialty))
-            query = query.Where(d => d.Specialty == specialty);
-        if (isActive is not null)
-            query = query.Where(d => d.IsActive == isActive);
-
-        var doctors = await query.OrderBy(d => d.LastName).ThenBy(d => d.FirstName).ToListAsync(ct);
-        return doctors.Select(ToResponse).ToList();
-    }
+        [FromQuery] string? search, [FromQuery] string? specialty, [FromQuery] bool? isActive, CancellationToken ct) =>
+        await doctors.ListAsync(new DoctorFilter(search, specialty, isActive), ct);
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<DoctorResponse>> GetById(int id, CancellationToken ct)
     {
-        var doctor = await db.Doctors.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id, ct);
-        return doctor is null ? NotFound() : ToResponse(doctor);
+        var doctor = await doctors.GetAsync(id, ct);
+        return doctor is null ? NotFound() : doctor;
     }
 
     [HttpPost]
     public async Task<ActionResult<DoctorResponse>> Create(DoctorRequest request, CancellationToken ct)
     {
-        if (await EmailInUse(request.Email, excludeId: null, ct))
-            return EmailConflict();
-
-        var doctor = new Doctor { FirstName = "", LastName = "", Specialty = "", Qualification = "", Email = "" };
-        Apply(doctor, request);
-        db.Doctors.Add(doctor);
-        await db.SaveChangesAsync(ct);
-
-        return CreatedAtAction(nameof(GetById), new { id = doctor.Id }, ToResponse(doctor));
+        var outcome = await doctors.CreateAsync(request, ct);
+        return outcome.Succeeded
+            ? CreatedAtAction(nameof(GetById), new { id = outcome.Value!.Id }, outcome.Value)
+            : Failure(outcome.Error, outcome.Message);
     }
 
     [HttpPut("{id:int}")]
     public async Task<ActionResult<DoctorResponse>> Update(int id, DoctorRequest request, CancellationToken ct)
     {
-        var doctor = await db.Doctors.FirstOrDefaultAsync(d => d.Id == id, ct);
-        if (doctor is null) return NotFound();
+        var outcome = await doctors.UpdateAsync(id, request, ct);
+        return outcome.Succeeded ? outcome.Value! : Failure(outcome.Error, outcome.Message);
+    }
 
-        if (await EmailInUse(request.Email, excludeId: id, ct))
-            return EmailConflict();
+    /// <summary>Deletes every doctor and leave day. Only where the AllowDeleteAll setting is on, because there is no sign-in yet.</summary>
+    [HttpDelete("all")]
+    public async Task<ActionResult<int>> DeleteAll([FromServices] IConfiguration configuration, CancellationToken ct)
+    {
+        if (!configuration.GetValue<bool>("AllowDeleteAll"))
+            return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Not allowed",
+                detail: "Deleting all data is switched off here.");
 
-        Apply(doctor, request);
-        await db.SaveChangesAsync(ct);
-        return ToResponse(doctor);
+        return await doctors.DeleteAllAsync(ct);
     }
 
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
     {
-        if (!await db.Doctors.AnyAsync(d => d.Id == id, ct))
-            return NotFound();
-
-        // Appointments live in another service. Refuse to delete when we cannot be sure it is safe.
-        var upcoming = await appointments.CountUpcomingForDoctorAsync(id, ct);
-        if (upcoming is null)
-            return Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Service unavailable",
-                detail: "The Appointments service is unavailable, so we cannot check this doctor's appointments. Please try again in a moment.");
-        if (upcoming > 0)
-            return Problem(statusCode: StatusCodes.Status409Conflict, title: "Doctor has appointments",
-                detail: $"This doctor has {upcoming} upcoming appointment(s). Cancel them first, or mark the doctor as inactive instead.");
-
-        await db.Doctors.Where(d => d.Id == id).ExecuteDeleteAsync(ct);
-        return NoContent();
+        var outcome = await doctors.DeleteAsync(id, ct);
+        return outcome.Succeeded ? NoContent() : Failure(outcome.Error, outcome.Message);
     }
 
-    private Task<bool> EmailInUse(string email, int? excludeId, CancellationToken ct) =>
-        db.Doctors.AnyAsync(d => d.Email == email && d.Id != excludeId, ct);
-
-    private ActionResult EmailConflict() =>
-        Conflict(new ProblemDetails { Title = "Email already in use", Detail = "Another doctor already uses this email address." });
-
-    private static void Apply(Doctor doctor, DoctorRequest r)
+    /// <summary>Days on which the doctor is not available, from today unless other days are asked for.</summary>
+    [HttpGet("{id:int}/leaves")]
+    public async Task<ActionResult<List<DateOnly>>> GetLeaveDays(
+        int id, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken ct)
     {
-        doctor.FirstName = r.FirstName.Trim();
-        doctor.LastName = r.LastName.Trim();
-        doctor.Specialty = r.Specialty.Trim();
-        doctor.Qualification = r.Qualification.Trim();
-        doctor.Email = r.Email.Trim();
-        doctor.Phone = string.IsNullOrWhiteSpace(r.Phone) ? null : r.Phone.Trim();
-        doctor.YearsOfExperience = r.YearsOfExperience;
-        doctor.ConsultationFee = r.ConsultationFee;
-        doctor.IsActive = r.IsActive;
+        var outcome = await doctors.GetLeaveDaysAsync(id, from, to, ct);
+        return outcome.Succeeded ? outcome.Value! : Failure(outcome.Error, outcome.Message);
     }
 
-    private static DoctorResponse ToResponse(Doctor d) =>
-        new(d.Id, d.FirstName, d.LastName, d.Specialty, d.Qualification, d.Email, d.Phone, d.YearsOfExperience, d.ConsultationFee, d.IsActive);
+    [HttpPost("{id:int}/leaves")]
+    public async Task<ActionResult<List<DateOnly>>> AddLeave(int id, AddLeaveRequest request, CancellationToken ct)
+    {
+        var outcome = await doctors.AddLeaveAsync(id, request.From, request.To, ct);
+        return outcome.Succeeded ? outcome.Value! : Failure(outcome.Error, outcome.Message);
+    }
+
+    [HttpDelete("{id:int}/leaves/{day}")]
+    public async Task<IActionResult> RemoveLeave(int id, DateOnly day, CancellationToken ct)
+    {
+        var outcome = await doctors.RemoveLeaveAsync(id, day, ct);
+        return outcome.Succeeded ? NoContent() : Failure(outcome.Error, outcome.Message);
+    }
+
+    private ObjectResult Failure(DoctorError? error, string? message)
+    {
+        var (status, title) = error switch
+        {
+            DoctorError.NotFound => (StatusCodes.Status404NotFound, "Not found"),
+            DoctorError.EmailInUse => (StatusCodes.Status409Conflict, "Email already in use"),
+            DoctorError.HasAppointments => (StatusCodes.Status409Conflict, "Doctor has appointments"),
+            DoctorError.AppointmentsUnavailable => (StatusCodes.Status503ServiceUnavailable, "Service unavailable"),
+            DoctorError.InvalidDates => (StatusCodes.Status422UnprocessableEntity, "Dates not accepted"),
+            _ => (StatusCodes.Status409Conflict, "Could not be saved")
+        };
+        return Problem(statusCode: status, title: title, detail: message);
+    }
 }

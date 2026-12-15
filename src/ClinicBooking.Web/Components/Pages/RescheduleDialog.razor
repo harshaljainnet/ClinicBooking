@@ -1,0 +1,136 @@
+@inject DoctorsApiClient DoctorsApi
+@inject AppointmentsApiClient AppointmentsApi
+
+<MudDialog>
+    <DialogContent>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+        }
+
+        <MudText Class="mb-3">
+            @Appointment.PatientName with Dr. @Appointment.DoctorName, now on @Appointment.StartsAt.ToString("ddd dd MMM, HH:mm").
+        </MudText>
+
+        @if (_loadingLeave)
+        {
+            <MudProgressLinear Indeterminate Class="my-4" />
+        }
+        else
+        {
+            <MudDatePicker Date="_date" DateChanged="OnDateChanged" Label="New date" Variant="Variant.Outlined" Margin="Margin.Dense"
+                           MinDate="DateTime.Today" IsDateDisabledFunc="IsClosed" DateFormat="ddd dd MMM yyyy" />
+
+            <MudText Typo="Typo.subtitle2" Class="mb-2">Available times</MudText>
+            @if (_date is null)
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary">Choose a date to see free times.</MudText>
+            }
+            else if (_loadingSlots)
+            {
+                <MudProgressLinear Indeterminate />
+            }
+            else if (_slots.Count == 0)
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary">No free times for this doctor on that day.</MudText>
+            }
+            else
+            {
+                <MudStack Row Wrap="Wrap.Wrap" Spacing="2">
+                    @foreach (var slot in _slots)
+                    {
+                        <MudButton Size="Size.Small" Color="Color.Primary" Variant="@(slot == _slot ? Variant.Filled : Variant.Outlined)"
+                                   OnClick="() => _slot = slot">@slot.ToString("HH:mm")</MudButton>
+                    }
+                </MudStack>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()" Disabled="_saving">Close</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(_saving || _slot is null)">
+            @(_saving ? "Saving..." : "Reschedule")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+
+    [Parameter, EditorRequired] public AppointmentDto Appointment { get; set; } = default!;
+
+    private HashSet<DateOnly> _leaveDays = [];
+    private List<DateTime> _slots = [];
+    private DateTime? _date;
+    private DateTime? _slot;
+    private bool _loadingLeave = true;
+    private bool _loadingSlots;
+    private bool _saving;
+    private string? _error;
+
+    /// <summary>True when the appointment was moved.</summary>
+    public static async Task<bool> ShowAsync(IDialogService dialogs, AppointmentDto appointment)
+    {
+        var dialog = await dialogs.ShowAsync<RescheduleDialog>(
+            "Reschedule appointment",
+            new DialogParameters<RescheduleDialog> { { x => x.Appointment, appointment } },
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true });
+
+        return await dialog.Result is { Canceled: false };
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var leave = await DoctorsApi.GetLeaveDaysAsync(Appointment.DoctorId);
+        if (leave.Succeeded)
+            _leaveDays = [.. leave.Value ?? []];
+        else
+            _error = leave.Error;
+
+        _loadingLeave = false;
+    }
+
+    private bool IsClosed(DateTime day) =>
+        day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday || _leaveDays.Contains(DateOnly.FromDateTime(day));
+
+    private async Task OnDateChanged(DateTime? date)
+    {
+        _date = date;
+        _error = null;
+        await LoadSlotsAsync();
+    }
+
+    private async Task LoadSlotsAsync()
+    {
+        _slot = null;
+        _slots = [];
+        if (_date is null) return;
+
+        _loadingSlots = true;
+        var result = await AppointmentsApi.GetFreeSlotsAsync(Appointment.DoctorId, DateOnly.FromDateTime(_date.Value));
+        _loadingSlots = false;
+
+        if (result.Succeeded)
+            _slots = result.Value ?? [];
+        else
+            _error = result.Error;
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _error = null;
+
+        var result = await AppointmentsApi.RescheduleAsync(Appointment.Id, _slot!.Value);
+        _saving = false;
+
+        if (result.Succeeded)
+        {
+            Dialog.Close(DialogResult.Ok(true));
+            return;
+        }
+
+        await LoadSlotsAsync(); // the slot may have just been taken; show what is free now
+        _error = result.Error;
+    }
+}

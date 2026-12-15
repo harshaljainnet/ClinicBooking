@@ -31,7 +31,7 @@
                 </MudItem>
                 <MudItem xs="12">
                     <MudDatePicker Date="_date" DateChanged="OnDateChanged" Label="Date" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                   MinDate="DateTime.Today" IsDateDisabledFunc="d => d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday"
+                                   MinDate="DateTime.Today" IsDateDisabledFunc="IsClosed"
                                    DateFormat="ddd dd MMM yyyy" />
                 </MudItem>
                 <MudItem xs="12">
@@ -80,6 +80,7 @@
     private List<DoctorDto> _doctors = [];
     private List<PatientDto> _patients = [];
     private List<DateTime> _slots = [];
+    private HashSet<DateOnly> _leaveDays = [];
 
     private DoctorDto? _doctor;
     private PatientDto? _patient;
@@ -125,8 +126,19 @@
     private async Task OnDoctorChanged(DoctorDto doctor)
     {
         _doctor = doctor;
+        _leaveDays = [];
         await LoadSlotsAsync();
+
+        // Only greys out days in the calendar; the API refuses them either way.
+        var leave = await DoctorsApi.GetLeaveDaysAsync(doctor.Id);
+        if (leave.Succeeded)
+            _leaveDays = [.. leave.Value ?? []];
+        else
+            _error = leave.Error;
     }
+
+    private bool IsClosed(DateTime day) =>
+        day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday || _leaveDays.Contains(DateOnly.FromDateTime(day));
 
     private async Task OnDateChanged(DateTime? date)
     {

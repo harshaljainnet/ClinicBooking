@@ -11,6 +11,11 @@ public class AppointmentService(
 {
     private const string PatientBusyMessage = "The patient already has an appointment at that time.";
 
+    private const string DoctorBusyMessage = "The doctor is already booked at that time.";
+    private const string OnLeaveMessage = "The doctor is not available on that day.";
+    private const string JustTakenMessage = "That time was just taken. Please choose another time.";
+    private const string ChangedMessage = "Someone else just changed this appointment. Please reload and try again.";
+
     private DateTime Now => clock.GetLocalNow().DateTime;
 
     private DateOnly LastBookableDay => ClinicSchedule.LastBookableDay(DateOnly.FromDateTime(Now));
@@ -24,24 +29,20 @@ public class AppointmentService(
     public async Task<BookingOutcome> BookAsync(int doctorId, int patientId, DateTime startsAt, string? reason, CancellationToken ct)
     {
         // Cheap checks first, before calling other services.
-        if (startsAt <= Now)
-            return Fail(BookingError.InvalidSlot, "The appointment must be in the future.");
-        if (DateOnly.FromDateTime(startsAt) > LastBookableDay)
-            return Fail(BookingError.InvalidSlot,
-                $"Appointments can be booked up to {ClinicSchedule.MaxDaysAhead} days ahead.");
-        if (!ClinicSchedule.IsValidSlot(startsAt))
-            return Fail(BookingError.InvalidSlot,
-                $"Appointments are every {ClinicSchedule.SlotMinutes} minutes, {ClinicSchedule.Opens:HH:mm} to {ClinicSchedule.Closes:HH:mm}, Monday to Friday.");
+        if (SlotProblem(startsAt) is { } problem)
+            return Fail(BookingError.InvalidSlot, problem);
 
         var doctor = await doctors.GetAsync(doctorId, ct);
         if (doctor is null) return Fail(BookingError.DoctorNotFound, "The selected doctor does not exist.");
         if (!doctor.IsActive) return Fail(BookingError.DoctorInactive, "The selected doctor is not accepting appointments.");
 
+        if (await IsOnLeaveAsync(doctorId, startsAt, ct)) return Fail(BookingError.DoctorOnLeave, OnLeaveMessage);
+
         var patient = await patients.GetAsync(patientId, ct);
         if (patient is null) return Fail(BookingError.PatientNotFound, "The selected patient does not exist.");
 
         if (await appointments.IsDoctorBusyAsync(doctorId, startsAt, ct))
-            return Fail(BookingError.DoctorBusy, "The doctor is already booked at that time.");
+            return Fail(BookingError.DoctorBusy, DoctorBusyMessage);
         if (await appointments.IsPatientBusyAsync(patientId, startsAt, ct))
             return Fail(BookingError.PatientBusy, PatientBusyMessage);
 
@@ -64,7 +65,7 @@ public class AppointmentService(
             // Someone booked the same slot between our check and the save. The unique indexes caught it.
             return ex.Clash == SlotClash.Patient
                 ? Fail(BookingError.PatientBusy, PatientBusyMessage)
-                : Fail(BookingError.DoctorBusy, "That time was just taken. Please choose another time.");
+                : Fail(BookingError.DoctorBusy, JustTakenMessage);
         }
 
         return new BookingOutcome(appointment);
@@ -80,15 +81,95 @@ public class AppointmentService(
         if (appointment.StartsAt <= Now)
             return new CancelOutcome(appointment, CancelError.AlreadyStarted, "This appointment has already started and can no longer be cancelled.");
 
-        appointment.Status = AppointmentStatus.Cancelled;
-        await appointments.SaveChangesAsync(ct);
+        Cancel(appointment);
+        try
+        {
+            await appointments.SaveChangesAsync(ct);
+        }
+        catch (ConcurrentChangeException)
+        {
+            return new CancelOutcome(appointment, CancelError.Changed, ChangedMessage);
+        }
+
         return new CancelOutcome(appointment);
     }
 
-    /// <summary>The free slot start times of a doctor on a day. Past slots, booked slots and days too far ahead are left out.</summary>
+    /// <summary>Cancels a doctor's appointments on the given days. Appointments that have started are left alone.</summary>
+    public async Task<CancelManyOutcome> CancelDoctorDaysAsync(int doctorId, IReadOnlyCollection<DateOnly> days, CancellationToken ct)
+    {
+        var scheduled = await appointments.GetScheduledForUpdateAsync(doctorId, days, Now, ct);
+        scheduled.ForEach(Cancel);
+        try
+        {
+            await appointments.SaveChangesAsync(ct);
+        }
+        catch (ConcurrentChangeException)
+        {
+            return new CancelManyOutcome(0, "Some appointments were just changed by someone else. Nothing was cancelled, please try again.");
+        }
+
+        return new CancelManyOutcome(scheduled.Count);
+    }
+
+    /// <summary>Moves an appointment to another time, with the same doctor and patient.</summary>
+    public async Task<RescheduleOutcome> RescheduleAsync(int id, DateTime startsAt, CancellationToken ct)
+    {
+        var appointment = await appointments.GetForUpdateAsync(id, ct);
+        if (appointment is null)
+            return new RescheduleOutcome(null, RescheduleError.NotFound);
+        if (appointment.Status != AppointmentStatus.Scheduled)
+            return Refuse(RescheduleError.NotScheduled, $"Only scheduled appointments can be rescheduled. This one is {appointment.Status.ToString().ToLower()}.");
+        if (appointment.StartsAt <= Now)
+            return Refuse(RescheduleError.AlreadyStarted, "This appointment has already started and can no longer be rescheduled.");
+        if (appointment.StartsAt == startsAt)
+            return Refuse(RescheduleError.InvalidSlot, "The appointment is already at that time.");
+        if (SlotProblem(startsAt) is { } problem)
+            return Refuse(RescheduleError.InvalidSlot, problem);
+
+        var doctor = await doctors.GetAsync(appointment.DoctorId, ct);
+        if (doctor is null || !doctor.IsActive)
+            return Refuse(RescheduleError.DoctorUnavailable, "The doctor is not accepting appointments.");
+        if (await IsOnLeaveAsync(appointment.DoctorId, startsAt, ct))
+            return Refuse(RescheduleError.DoctorUnavailable, OnLeaveMessage);
+
+        if (await appointments.IsDoctorBusyAsync(appointment.DoctorId, startsAt, ct))
+            return Refuse(RescheduleError.DoctorBusy, DoctorBusyMessage);
+        if (await appointments.IsPatientBusyAsync(appointment.PatientId, startsAt, ct))
+            return Refuse(RescheduleError.PatientBusy, PatientBusyMessage);
+
+        appointment.StartsAt = startsAt;
+        appointment.Version++;
+        try
+        {
+            await appointments.SaveChangesAsync(ct);
+        }
+        catch (ConcurrentChangeException)
+        {
+            return Refuse(RescheduleError.Changed, ChangedMessage);
+        }
+        catch (SlotTakenException ex)
+        {
+            return ex.Clash == SlotClash.Patient
+                ? Refuse(RescheduleError.PatientBusy, PatientBusyMessage)
+                : Refuse(RescheduleError.DoctorBusy, JustTakenMessage);
+        }
+
+        return new RescheduleOutcome(appointment);
+
+        static RescheduleOutcome Refuse(RescheduleError error, string message) => new(null, error, message);
+    }
+
+    /// <summary>
+    /// The free slot start times of a doctor on a day. Past slots, booked slots and days too far ahead are left out.
+    /// There are none for a doctor who is unknown, inactive or on leave.
+    /// </summary>
     public async Task<List<DateTime>> GetFreeSlotsAsync(int doctorId, DateOnly day, CancellationToken ct)
     {
         if (day > LastBookableDay) return [];
+
+        var doctor = await doctors.GetAsync(doctorId, ct);
+        if (doctor is null || !doctor.IsActive) return [];
+        if ((await doctors.GetLeaveDaysAsync(doctorId, day, day, ct)).Contains(day)) return [];
 
         var taken = await appointments.GetBookedTimesAsync(doctorId, day, ct);
 
@@ -96,9 +177,36 @@ public class AppointmentService(
         return ClinicSchedule.SlotsOf(day).Where(s => s > now && !taken.Contains(s)).ToList();
     }
 
+    /// <summary>Removes every appointment for good, whatever its status.</summary>
+    public Task<int> DeleteAllAsync(CancellationToken ct) => appointments.DeleteAllAsync(ct);
+
     /// <summary>Upcoming scheduled appointments of a doctor and/or a patient. Used by the other services before they delete a record.</summary>
     public Task<int> CountUpcomingAsync(int? doctorId, int? patientId, CancellationToken ct) =>
         appointments.CountScheduledAfterAsync(doctorId, patientId, Now, ct);
+
+    /// <summary>Why nothing can be booked at this time, whoever it is for. Null when the time is acceptable.</summary>
+    private string? SlotProblem(DateTime startsAt)
+    {
+        if (startsAt <= Now)
+            return "The appointment must be in the future.";
+        if (DateOnly.FromDateTime(startsAt) > LastBookableDay)
+            return $"Appointments can be booked up to {ClinicSchedule.MaxDaysAhead} days ahead.";
+        if (!ClinicSchedule.IsValidSlot(startsAt))
+            return $"Appointments are every {ClinicSchedule.SlotMinutes} minutes, {ClinicSchedule.Opens:HH:mm} to {ClinicSchedule.Closes:HH:mm}, Monday to Friday.";
+        return null;
+    }
+
+    private async Task<bool> IsOnLeaveAsync(int doctorId, DateTime startsAt, CancellationToken ct)
+    {
+        var day = DateOnly.FromDateTime(startsAt);
+        return (await doctors.GetLeaveDaysAsync(doctorId, day, day, ct)).Contains(day);
+    }
+
+    private static void Cancel(Appointment appointment)
+    {
+        appointment.Status = AppointmentStatus.Cancelled;
+        appointment.Version++;
+    }
 
     private static BookingOutcome Fail(BookingError error, string message) => new(null, error, message);
 }

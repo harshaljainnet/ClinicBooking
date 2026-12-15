@@ -24,6 +24,14 @@ public sealed class FakeDoctorsClient : IDoctorsClient
 
     public bool Unavailable { get; set; }
 
+    /// <summary>Leave days as (doctor id, day).</summary>
+    public HashSet<(int DoctorId, DateOnly Day)> Leave { get; } = [];
+
+    public Task<List<DateOnly>> GetLeaveDaysAsync(int id, DateOnly from, DateOnly to, CancellationToken ct) =>
+        Unavailable
+            ? throw new DependencyUnavailableException("Doctors service")
+            : Task.FromResult(Leave.Where(l => l.DoctorId == id && l.Day >= from && l.Day <= to).Select(l => l.Day).ToList());
+
     public Task<DoctorInfo?> GetAsync(int id, CancellationToken ct) =>
         Unavailable
             ? throw new DependencyUnavailableException("Doctors service")

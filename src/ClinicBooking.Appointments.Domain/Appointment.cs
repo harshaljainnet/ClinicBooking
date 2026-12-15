@@ -23,5 +23,8 @@ public class Appointment
     public AppointmentStatus Status { get; set; } = AppointmentStatus.Scheduled;
     public string? Reason { get; set; }
 
+    /// <summary>Goes up on every change, so that two changes made at once cannot overwrite each other.</summary>
+    public int Version { get; set; }
+
     public DateTime EndsAt => StartsAt.AddMinutes(ClinicSchedule.SlotMinutes);
 }

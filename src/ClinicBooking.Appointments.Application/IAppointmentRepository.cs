@@ -23,12 +23,24 @@ public interface IAppointmentRepository
     /// <summary>Scheduled appointments of a doctor and/or a patient that start after the given time.</summary>
     Task<int> CountScheduledAfterAsync(int? doctorId, int? patientId, DateTime after, CancellationToken ct);
 
+    /// <summary>Scheduled appointments of a doctor on the given days that start after the given time, for changing.</summary>
+    Task<List<Appointment>> GetScheduledForUpdateAsync(int doctorId, IReadOnlyCollection<DateOnly> days, DateTime after, CancellationToken ct);
+
+    /// <summary>Returns how many were deleted.</summary>
+    Task<int> DeleteAllAsync(CancellationToken ct);
+
     /// <summary>Stores a new appointment.</summary>
     /// <exception cref="SlotTakenException">The doctor or the patient already has an appointment at that time.</exception>
     Task AddAsync(Appointment appointment, CancellationToken ct);
 
+    /// <exception cref="SlotTakenException">The doctor or the patient already has an appointment at the new time.</exception>
+    /// <exception cref="ConcurrentChangeException">An appointment was changed by someone else since it was read.</exception>
     Task SaveChangesAsync(CancellationToken ct);
 }
+
+/// <summary>Thrown when two changes to one appointment arrive together.</summary>
+public class ConcurrentChangeException(Exception? inner = null)
+    : Exception("The appointment was changed by someone else.", inner);
 
 public enum SlotClash { Doctor, Patient }
 

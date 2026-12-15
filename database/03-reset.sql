@@ -14,6 +14,10 @@ DELETE FROM patients.Patients;
 IF EXISTS (SELECT 1 FROM sys.identity_columns WHERE object_id = OBJECT_ID(N'patients.Patients') AND last_value IS NOT NULL)
     DBCC CHECKIDENT (N'patients.Patients', RESEED, 0);
 
+DELETE FROM doctors.DoctorLeaves;
+IF EXISTS (SELECT 1 FROM sys.identity_columns WHERE object_id = OBJECT_ID(N'doctors.DoctorLeaves') AND last_value IS NOT NULL)
+    DBCC CHECKIDENT (N'doctors.DoctorLeaves', RESEED, 0);
+
 DELETE FROM doctors.Doctors;
 IF EXISTS (SELECT 1 FROM sys.identity_columns WHERE object_id = OBJECT_ID(N'doctors.Doctors') AND last_value IS NOT NULL)
     DBCC CHECKIDENT (N'doctors.Doctors', RESEED, 0);

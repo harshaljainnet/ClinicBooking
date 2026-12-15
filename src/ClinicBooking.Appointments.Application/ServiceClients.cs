@@ -18,6 +18,9 @@ public interface IDoctorsClient
 {
     /// <summary>Returns null when the doctor does not exist.</summary>
     Task<DoctorInfo?> GetAsync(int id, CancellationToken ct);
+
+    /// <summary>The days between two days, both included, on which an existing doctor is not available.</summary>
+    Task<List<DateOnly>> GetLeaveDaysAsync(int id, DateOnly from, DateOnly to, CancellationToken ct);
 }
 
 public interface IPatientsClient

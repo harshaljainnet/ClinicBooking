@@ -22,6 +22,10 @@ public record AppointmentDto(
     string? Reason)
 {
     public bool CanCancel => Status == AppointmentStatus.Scheduled && StartsAt > DateTime.Now;
+
+    public bool CanReschedule => CanCancel;
 }
+
+public record CountResult(int Count);
 
 public record BookAppointmentRequest(int DoctorId, int PatientId, DateTime StartsAt, string? Reason);
