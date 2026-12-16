@@ -46,6 +46,7 @@ public class SlotClashTests
         public Task<List<DateTime>> GetBookedTimesAsync(int doctorId, DateOnly day, CancellationToken ct) => throw new NotSupportedException();
         public Task<int> CountScheduledAfterAsync(int? doctorId, int? patientId, DateTime after, CancellationToken ct) => throw new NotSupportedException();
         public Task<int> CountScheduledOnAsync(DateOnly day, CancellationToken ct) => throw new NotSupportedException();
+        public Task<int> CountScheduledFromAsync(DateTime from, CancellationToken ct) => throw new NotSupportedException();
         public Task<int> DeleteAllAsync(CancellationToken ct) => throw new NotSupportedException();
         public Task SaveChangesAsync(CancellationToken ct) => throw new NotSupportedException();
         public Task<List<Appointment>> GetScheduledForUpdateAsync(int doctorId, IReadOnlyCollection<DateOnly> days, DateTime after, CancellationToken ct) => throw new NotSupportedException();

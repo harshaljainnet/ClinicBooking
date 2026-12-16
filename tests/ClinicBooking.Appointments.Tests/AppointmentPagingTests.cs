@@ -498,14 +498,14 @@ public sealed class AppointmentPagingTests : IDisposable
     public async Task With_no_appointments_both_counts_are_zero() =>
         Assert.Equal(new AppointmentSummary(0, 0), await _f.Service.GetSummaryAsync(None));
 
-    // Positive: earlier today still counts as today, but it is no longer upcoming.
+    // Positive: every scheduled appointment of today counts as today only. Upcoming starts tomorrow, as on the Appointments page.
     [Theory]
     [InlineData(0, 0, 1, 0)]    // 00:00 today: the first moment of the day, long over
     [InlineData(9, 0, 1, 0)]    // an hour ago
-    [InlineData(10, 0, 1, 0)]   // right now: started, so not upcoming
-    [InlineData(10, 30, 1, 1)]  // in half an hour
-    [InlineData(23, 30, 1, 1)]  // the end of the day
-    public async Task Todays_appointments_count_as_today_and_those_still_to_come_as_upcoming(int hour, int minute, int today, int upcoming)
+    [InlineData(10, 0, 1, 0)]   // right now
+    [InlineData(10, 30, 1, 0)]  // in half an hour: still to come, but today
+    [InlineData(23, 30, 1, 0)]  // the end of the day
+    public async Task Todays_appointments_count_as_today_and_never_as_upcoming(int hour, int minute, int today, int upcoming)
     {
         await _f.AddAsync(1, 1, new DateTime(2026, 12, 1, hour, minute, 0));
 
@@ -562,7 +562,7 @@ public sealed class AppointmentPagingTests : IDisposable
         await _f.AddAsync(1, 2, Tomorrow(9).AddDays(2));                                      // later
         await _f.AddAsync(2, 1, new DateTime(2026, 11, 20, 9, 0, 0));                         // long ago, still scheduled
 
-        Assert.Equal(new AppointmentSummary(Today: 3, Upcoming: 4), await _f.Service.GetSummaryAsync(None));
+        Assert.Equal(new AppointmentSummary(Today: 3, Upcoming: 2), await _f.Service.GetSummaryAsync(None));
     }
 
     // Edge case: the counts follow the clinic's clock, so they change when the day does.
@@ -571,14 +571,20 @@ public sealed class AppointmentPagingTests : IDisposable
     {
         await _f.AddAsync(1, 1, new DateTime(2026, 12, 1, 17, 0, 0));
 
-        // At 10:00 the 17:00 appointment is still to come.
-        Assert.Equal(new AppointmentSummary(1, 1), await _f.Service.GetSummaryAsync(None));
+        // On the 1st it is today.
+        Assert.Equal(new AppointmentSummary(1, 0), await _f.Service.GetSummaryAsync(None));
 
-        var later = new AppointmentService(new AppointmentRepository(_f.Db), _f.Doctors, _f.Patients,
-            new FixedClock(new DateTime(2026, 12, 1, 17, 30, 0)));
+        var earlier = new AppointmentService(new AppointmentRepository(_f.Db), _f.Doctors, _f.Patients,
+            new FixedClock(new DateTime(2026, 11, 30, 23, 59, 0)));
 
-        // At 17:30 it has started: still today, no longer upcoming.
-        Assert.Equal(new AppointmentSummary(1, 0), await later.GetSummaryAsync(None));
+        // One minute before midnight the day before, it is upcoming.
+        Assert.Equal(new AppointmentSummary(0, 1), await earlier.GetSummaryAsync(None));
+
+        var next = new AppointmentService(new AppointmentRepository(_f.Db), _f.Doctors, _f.Patients,
+            new FixedClock(new DateTime(2026, 12, 2, 0, 0, 0)));
+
+        // The next day it is over: neither.
+        Assert.Equal(new AppointmentSummary(0, 0), await next.GetSummaryAsync(None));
     }
 
     // ---- what may be asked ----
@@ -663,7 +669,8 @@ public sealed class AppointmentPagingTests : IDisposable
     [Fact]
     public async Task The_controller_returns_the_summary()
     {
-        await _f.AddAsync(1, 1, new DateTime(2026, 12, 1, 15, 0, 0));
+        await _f.AddAsync(1, 1, new DateTime(2026, 12, 1, 15, 0, 0)); // today
+        await _f.AddAsync(2, 2, Tomorrow(9));                           // upcoming
 
         var result = await new AppointmentsController(_f.Service).GetSummary(None);
 

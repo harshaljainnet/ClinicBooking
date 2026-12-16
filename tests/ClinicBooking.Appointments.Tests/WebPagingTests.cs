@@ -705,6 +705,65 @@ public class WebPagingTests
         Assert.Equal("?page=1&pageSize=10&status=Scheduled&from=2027-01-01", api.Last.Query);
     }
 
+    // Positive: the Home page's two links open the page on that choice, with scheduled appointments.
+    [Theory]
+    [InlineData("today", WhenFilter.Today)]
+    [InlineData("upcoming", WhenFilter.Upcoming)]
+    public async Task The_address_chooses_when_and_shows_scheduled(string query, WhenFilter expected)
+    {
+        var api = new FakeApi(_ => Ok(PageOf([], total: 0)));
+        var page = AppointmentsWith(api, Lookup());
+        Set(page, "WhenQuery", query);
+
+        await Call(page, "OnInitializedAsync");
+        await Call<TableData<AppointmentDto>>(page, "LoadPageAsync", new TableState { Page = 0, PageSize = 10 }, CancellationToken.None);
+
+        Assert.Equal(expected, Get<WhenFilter>(page, "_when"));
+        Assert.Equal("Scheduled", Get<string>(page, "_status"));
+        Assert.Equal(expected == WhenFilter.Today
+            ? "?page=1&pageSize=10&status=Scheduled&from=2026-12-01&to=2026-12-01"
+            : "?page=1&pageSize=10&status=Scheduled&from=2026-12-02", api.Last.Query);
+    }
+
+    // Edge case: no value, or one nobody knows, keeps the default (today, scheduled).
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("nonsense")]
+    public async Task A_missing_or_unknown_address_value_keeps_the_default(string? query)
+    {
+        var page = AppointmentsWith(new FakeApi(_ => Ok(PageOf([], total: 0))), Lookup());
+        Set(page, "WhenQuery", query);
+
+        await Call(page, "OnInitializedAsync");
+
+        Assert.Equal(WhenFilter.Today, Get<WhenFilter>(page, "_when"));
+        Assert.Equal("Scheduled", Get<string>(page, "_status"));
+    }
+
+    // Edge case: a link to all dates shows scheduled appointments of any day.
+    [Fact]
+    public async Task The_address_can_ask_for_all_dates()
+    {
+        var page = AppointmentsWith(new FakeApi(_ => Ok(PageOf([], total: 0))), Lookup());
+        Set(page, "WhenQuery", "alldates");
+
+        await Call(page, "OnInitializedAsync");
+
+        Assert.Equal(WhenFilter.AllDates, Get<WhenFilter>(page, "_when"));
+    }
+
+    // Positive: the query parameter is read from the address.
+    [Fact]
+    public void The_when_value_is_read_from_the_query_string()
+    {
+        var property = typeof(AppointmentsPage).GetProperty("WhenQuery")!;
+        var attribute = property.GetCustomAttribute<Microsoft.AspNetCore.Components.SupplyParameterFromQueryAttribute>();
+
+        Assert.NotNull(attribute);
+        Assert.Equal("when", attribute!.Name);
+    }
+
     // Positive: the page opens on Today.
     [Fact]
     public void The_appointments_page_opens_on_today()

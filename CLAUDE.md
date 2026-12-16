@@ -68,5 +68,14 @@ Ports (https): Web 7100, Doctors 7101, Patients 7102, Appointments 7103.
 - Ask before adding a NuGet package, running `03-reset.sql`, committing or pushing.
 - Never commit secrets or a connection string. APIs read it from user secrets (Development) or `ConnectionStrings__ClinicBooking`; keep it out of `appsettings*.json`.
 
+## Test cases
+- Before writing test code, list the scenarios and wait for my approval.
+- Cover positive scenarios, negative scenarios and edge cases for the code under test.
+- Base expected results on the requirement. If the code does something different, tell me; don't change the test to match it.
+- Inside each test method, start with a short comment in simple English:
+  - Scenario: Positive / Negative / Edge
+  - Tests: what is being checked
+  - Expected: what should happen, and why
+
 ## Keeping this file useful
 Update it when a command, rule or structure changes. Keep it short, since it loads into every session: only add what is needed often and is not obvious from the code.

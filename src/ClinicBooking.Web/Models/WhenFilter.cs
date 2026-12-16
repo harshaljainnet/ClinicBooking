@@ -23,6 +23,13 @@ public static class WhenFilters
         };
     }
 
+    /// <summary>The Appointments page address that opens with this choice (and the Scheduled status).</summary>
+    public static string Link(WhenFilter when) => $"appointments?when={when.ToString().ToLowerInvariant()}";
+
+    /// <summary>Reads the "when" value of the address. Anything unknown gives null, so the page keeps its own default.</summary>
+    public static WhenFilter? Parse(string? text) =>
+        Enum.TryParse<WhenFilter>(text?.Trim(), ignoreCase: true, out var when) && Enum.IsDefined(when) ? when : null;
+
     public static string Text(WhenFilter when) => when switch
     {
         WhenFilter.Today => "Today",

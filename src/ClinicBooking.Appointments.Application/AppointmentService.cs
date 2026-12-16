@@ -28,7 +28,8 @@ public class AppointmentService(
     {
         var now = Now;
         var today = await appointments.CountScheduledOnAsync(DateOnly.FromDateTime(now), ct);
-        var upcoming = await appointments.CountScheduledAfterAsync(doctorId: null, patientId: null, now, ct);
+        // Upcoming is tomorrow and later, so it matches the Appointments page's Upcoming filter. Later today counts as today.
+        var upcoming = await appointments.CountScheduledFromAsync(now.Date.AddDays(1), ct);
         return new AppointmentSummary(today, upcoming);
     }
 

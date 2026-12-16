@@ -24,6 +24,8 @@ public interface IAppointmentRepository
     Task<List<DateTime>> GetBookedTimesAsync(int doctorId, DateOnly day, CancellationToken ct);
 
     /// <summary>Scheduled appointments of a doctor and/or a patient that start after the given time. Without either, of everyone.</summary>
+    /// <summary>Scheduled appointments that start at or after the given moment.</summary>
+    Task<int> CountScheduledFromAsync(DateTime from, CancellationToken ct);
     Task<int> CountScheduledAfterAsync(int? doctorId, int? patientId, DateTime after, CancellationToken ct);
 
     /// <summary>Scheduled appointments that start on the given day, whether or not the time has passed.</summary>

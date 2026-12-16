@@ -82,6 +82,9 @@ public sealed class AppointmentRepository(AppointmentsDbContext db) : IAppointme
         return query.CountAsync(ct);
     }
 
+    public Task<int> CountScheduledFromAsync(DateTime from, CancellationToken ct) =>
+        db.Appointments.CountAsync(a => a.Status == AppointmentStatus.Scheduled && a.StartsAt >= from, ct);
+
     public Task<int> CountScheduledOnAsync(DateOnly day, CancellationToken ct)
     {
         var start = day.ToDateTime(TimeOnly.MinValue);

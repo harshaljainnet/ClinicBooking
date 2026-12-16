@@ -10,16 +10,20 @@
 
 <MudGrid Class="mb-6">
     <MudItem xs="6" md="3">
-        <MudPaper Outlined Class="pa-4">
-            <MudText Typo="Typo.caption" Color="Color.Secondary">Appointments today</MudText>
-            <MudText Typo="Typo.h4">@Show(_today)</MudText>
-        </MudPaper>
+        <MudLink Href="@WhenFilters.Link(WhenFilter.Today)" Underline="Underline.None" Color="Color.Inherit" Class="d-block">
+            <MudPaper Outlined Class="pa-4">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Appointments today</MudText>
+                <MudText Typo="Typo.h4">@Show(_today)</MudText>
+            </MudPaper>
+        </MudLink>
     </MudItem>
     <MudItem xs="6" md="3">
-        <MudPaper Outlined Class="pa-4">
-            <MudText Typo="Typo.caption" Color="Color.Secondary">Upcoming appointments</MudText>
-            <MudText Typo="Typo.h4">@Show(_upcoming)</MudText>
-        </MudPaper>
+        <MudLink Href="@WhenFilters.Link(WhenFilter.Upcoming)" Underline="Underline.None" Color="Color.Inherit" Class="d-block">
+            <MudPaper Outlined Class="pa-4">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Upcoming appointments</MudText>
+                <MudText Typo="Typo.h4">@Show(_upcoming)</MudText>
+            </MudPaper>
+        </MudLink>
     </MudItem>
     <MudItem xs="6" md="3">
         <MudPaper Outlined Class="pa-4">

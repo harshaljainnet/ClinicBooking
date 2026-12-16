@@ -166,9 +166,19 @@
 
     private bool HasOtherFilters => _doctorId is not null || _range?.Start is not null || _range?.End is not null;
 
+    /// <summary>"?when=today" or "?when=upcoming", as linked from the Home page. Both show scheduled appointments.</summary>
+    [SupplyParameterFromQuery(Name = "when")]
+    public string? WhenQuery { get; set; }
+
     // The doctors for the filter. Without them the page still works, it just cannot filter by doctor.
     protected override async Task OnInitializedAsync()
     {
+        if (WhenFilters.Parse(WhenQuery) is { } when)
+        {
+            _when = when;
+            _status = nameof(AppointmentStatus.Scheduled);
+        }
+
         var result = await DoctorsApi.GetLookupAsync();
         if (result.Succeeded)
             _doctors = result.Value ?? [];

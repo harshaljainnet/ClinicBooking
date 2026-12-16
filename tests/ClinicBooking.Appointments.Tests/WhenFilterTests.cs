@@ -45,5 +45,30 @@ public class WhenFilterTests
         Assert.Equal(["Today", "Upcoming (tomorrow onwards)", "All dates"], Enum.GetValues<WhenFilter>().Select(WhenFilters.Text));
     }
 
+    // Positive: what the Home page links to is what the Appointments page reads back.
+    [Theory]
+    [InlineData(WhenFilter.Today, "appointments?when=today")]
+    [InlineData(WhenFilter.Upcoming, "appointments?when=upcoming")]
+    [InlineData(WhenFilter.AllDates, "appointments?when=alldates")]
+    public void The_links_are_read_back_as_the_same_choice(WhenFilter when, string link)
+    {
+        Assert.Equal(link, WhenFilters.Link(when));
+        Assert.Equal(when, WhenFilters.Parse(link["appointments?when=".Length..]));
+    }
+
+    // Edge case: case and spaces do not matter; anything unknown gives no choice, so the page keeps its default.
+    [Theory]
+    [InlineData("TODAY", WhenFilter.Today)]
+    [InlineData(" Upcoming ", WhenFilter.Upcoming)]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("tomorrow", null)]
+    [InlineData("7", null)]   // a number is not a choice
+    [InlineData("-1", null)]
+    public void Reading_the_address_value(string? text, WhenFilter? expected)
+    {
+        Assert.Equal(expected, WhenFilters.Parse(text));
+    }
+
     private static (DateOnly?, DateOnly?) Tuple((DateOnly? From, DateOnly? To) range) => (range.From, range.To);
 }
