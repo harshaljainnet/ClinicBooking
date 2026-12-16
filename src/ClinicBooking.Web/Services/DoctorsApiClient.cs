@@ -5,8 +5,19 @@ namespace ClinicBooking.Web.Services;
 
 public sealed class DoctorsApiClient(HttpClient http) : ApiClientBase(http, "Doctors API")
 {
-    public Task<ApiResult<List<DoctorDto>>> GetAllAsync() =>
-        SendAsync<List<DoctorDto>>(() => Http.GetAsync("api/doctors"));
+    /// <summary>One page of doctors. <c>page</c> starts at 1; <c>sortBy</c> is Name, Specialty, Experience or Fee.</summary>
+    public Task<ApiResult<PagedResult<DoctorDto>>> GetPageAsync(
+        int page, int pageSize, string? search = null, string? specialty = null, bool? isActive = null,
+        string? sortBy = null, bool descending = false, CancellationToken cancellationToken = default) =>
+        SendAsync<PagedResult<DoctorDto>>(() => Http.GetAsync(
+            "api/doctors" + QueryString.Build(
+                ("page", page), ("pageSize", pageSize), ("search", search), ("specialty", specialty), ("isActive", isActive),
+                ("sortBy", sortBy), ("descending", descending ? true : null)),
+            cancellationToken));
+
+    /// <summary>Every doctor, active or not, to fill drop-downs.</summary>
+    public Task<ApiResult<List<DoctorLookupDto>>> GetLookupAsync() =>
+        SendAsync<List<DoctorLookupDto>>(() => Http.GetAsync("api/doctors/lookup"));
 
     public Task<ApiResult<DoctorOptionsDto>> GetOptionsAsync() =>
         SendAsync<DoctorOptionsDto>(() => Http.GetAsync("api/doctors/options"));

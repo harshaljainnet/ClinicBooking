@@ -5,8 +5,11 @@ namespace ClinicBooking.Appointments.Application;
 /// <summary>Stored appointments. "Busy" and "booked" never include cancelled appointments.</summary>
 public interface IAppointmentRepository
 {
-    /// <summary>Read-only, ordered by start time.</summary>
-    Task<List<Appointment>> ListAsync(AppointmentFilter filter, CancellationToken ct);
+    /// <summary>
+    /// Read-only. One page of the appointments that match, in the order asked for. Equal values are ordered by id,
+    /// so a row never shows on two pages. A page past the end has no rows, but the right total.
+    /// </summary>
+    Task<PagedResult<Appointment>> ListAsync(AppointmentListRequest request, CancellationToken ct);
 
     /// <summary>Read-only. Null when there is no such appointment.</summary>
     Task<Appointment?> GetAsync(int id, CancellationToken ct);
@@ -20,8 +23,11 @@ public interface IAppointmentRepository
 
     Task<List<DateTime>> GetBookedTimesAsync(int doctorId, DateOnly day, CancellationToken ct);
 
-    /// <summary>Scheduled appointments of a doctor and/or a patient that start after the given time.</summary>
+    /// <summary>Scheduled appointments of a doctor and/or a patient that start after the given time. Without either, of everyone.</summary>
     Task<int> CountScheduledAfterAsync(int? doctorId, int? patientId, DateTime after, CancellationToken ct);
+
+    /// <summary>Scheduled appointments that start on the given day, whether or not the time has passed.</summary>
+    Task<int> CountScheduledOnAsync(DateOnly day, CancellationToken ct);
 
     /// <summary>Scheduled appointments of a doctor on the given days that start after the given time, for changing.</summary>
     Task<List<Appointment>> GetScheduledForUpdateAsync(int doctorId, IReadOnlyCollection<DateOnly> days, DateTime after, CancellationToken ct);

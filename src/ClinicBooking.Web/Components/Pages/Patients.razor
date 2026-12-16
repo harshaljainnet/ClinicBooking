@@ -14,114 +14,119 @@
     </MudButton>
 </MudStack>
 
-@if (_loadError is not null)
-{
-    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">
-        @_loadError
-        <MudButton Size="Size.Small" Color="Color.Error" OnClick="LoadAsync" Class="ml-2">Try again</MudButton>
-    </MudAlert>
-}
-else
-{
-    <MudPaper Outlined Class="pa-4 mb-4">
-        <MudGrid>
-            <MudItem xs="12" md="8">
-                <MudTextField @bind-Value="_search" Label="Search by name or email" Variant="Variant.Outlined" Margin="Margin.Dense"
-                              Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
-                              Immediate DebounceInterval="250" Clearable />
-            </MudItem>
-            <MudItem xs="12" md="4">
-                <MudSelect T="string" @bind-Value="_gender" Label="Gender" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable>
-                    @foreach (var g in Genders.All)
-                    {
-                        <MudSelectItem T="string" Value="@g">@g</MudSelectItem>
-                    }
-                </MudSelect>
-            </MudItem>
-        </MudGrid>
-    </MudPaper>
+<MudPaper Outlined Class="pa-4 mb-4">
+    <MudGrid>
+        <MudItem xs="12" md="8">
+            <MudTextField @bind-Value="_search" @bind-Value:after="FilterChangedAsync"
+                          Label="Search by name or email" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                          Immediate DebounceInterval="300" Clearable />
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudSelect T="string" @bind-Value="_gender" @bind-Value:after="FilterChangedAsync"
+                       Label="Gender" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable>
+                @foreach (var g in Genders.All)
+                {
+                    <MudSelectItem T="string" Value="@g">@g</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
 
-    <MudTable T="PatientDto" Items="_patients" Filter="Matches" Loading="_loading" Hover Outlined Elevation="0" RowsPerPage="10">
-        <HeaderContent>
-            <MudTh><MudTableSortLabel SortBy="new Func<PatientDto, object>(p => p.LastName)" InitialDirection="SortDirection.Ascending">Patient</MudTableSortLabel></MudTh>
-            <MudTh><MudTableSortLabel SortBy="new Func<PatientDto, object>(p => p.DateOfBirth)">Date of birth</MudTableSortLabel></MudTh>
-            <MudTh>Gender</MudTh>
-            <MudTh>Contact</MudTh>
-            <MudTh></MudTh>
-        </HeaderContent>
-        <RowTemplate>
-            <MudTd DataLabel="Patient">
-                <MudText Typo="Typo.subtitle2">@context.FullName</MudText>
-                @if (!string.IsNullOrEmpty(context.Notes))
-                {
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">@context.Notes</MudText>
-                }
-            </MudTd>
-            <MudTd DataLabel="Date of birth">@context.DateOfBirth.ToString("dd MMM yyyy") (@context.Age)</MudTd>
-            <MudTd DataLabel="Gender">@context.Gender</MudTd>
-            <MudTd DataLabel="Contact">
-                @(string.IsNullOrEmpty(context.Email) ? "—" : context.Email)
-                @if (!string.IsNullOrEmpty(context.Phone))
-                {
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">@context.Phone</MudText>
-                }
-            </MudTd>
-            <MudTd Style="text-align:right; white-space:nowrap">
-                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" aria-label="Edit"
-                               OnClick="() => OpenDialogAsync(context)" />
-                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" aria-label="Delete"
-                               OnClick="() => DeleteAsync(context)" />
-            </MudTd>
-        </RowTemplate>
-        <NoRecordsContent>
-            @if (_patients.Count == 0)
+<MudTable T="PatientDto" @ref="_table" ServerData="LoadPageAsync" Hover Outlined Elevation="0" RowsPerPage="10">
+    <HeaderContent>
+        <MudTh><MudTableSortLabel T="PatientDto" SortLabel="Name" InitialDirection="SortDirection.Ascending">Patient</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="PatientDto" SortLabel="DateOfBirth">Date of birth</MudTableSortLabel></MudTh>
+        <MudTh>Gender</MudTh>
+        <MudTh>Contact</MudTh>
+        <MudTh></MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Patient">
+            <MudText Typo="Typo.subtitle2">@context.FullName</MudText>
+            @if (!string.IsNullOrEmpty(context.Notes))
             {
-                <MudStack AlignItems="AlignItems.Center" Class="pa-8">
-                    <MudIcon Icon="@Icons.Material.Filled.People" Size="Size.Large" Color="Color.Secondary" />
-                    <MudText Typo="Typo.h6">No patients yet</MudText>
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => OpenDialogAsync(null)">Add the first patient</MudButton>
-                </MudStack>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@context.Notes</MudText>
             }
-            else
+        </MudTd>
+        <MudTd DataLabel="Date of birth">@context.DateOfBirth.ToString("dd MMM yyyy") (@context.Age)</MudTd>
+        <MudTd DataLabel="Gender">@context.Gender</MudTd>
+        <MudTd DataLabel="Contact">
+            @(string.IsNullOrEmpty(context.Email) ? "—" : context.Email)
+            @if (!string.IsNullOrEmpty(context.Phone))
             {
-                <MudText Class="pa-4">No patients match your filters.</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@context.Phone</MudText>
             }
-        </NoRecordsContent>
-        <PagerContent>
-            <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
-        </PagerContent>
-    </MudTable>
-}
+        </MudTd>
+        <MudTd Style="text-align:right; white-space:nowrap">
+            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" aria-label="Edit"
+                           OnClick="() => OpenDialogAsync(context)" />
+            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" aria-label="Delete"
+                           OnClick="() => DeleteAsync(context)" />
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        @if (!_loadedOnce)
+        {
+            @* The first page is still on its way. *@
+        }
+        else if (_loadError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="ma-4">
+                @_loadError
+                <MudButton Size="Size.Small" Color="Color.Error" OnClick="TryAgainAsync" Class="ml-2">Try again</MudButton>
+            </MudAlert>
+        }
+        else if (!HasFilters)
+        {
+            <MudStack AlignItems="AlignItems.Center" Class="pa-8">
+                <MudIcon Icon="@Icons.Material.Filled.People" Size="Size.Large" Color="Color.Secondary" />
+                <MudText Typo="Typo.h6">No patients yet</MudText>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => OpenDialogAsync(null)">Add the first patient</MudButton>
+            </MudStack>
+        }
+        else
+        {
+            <MudText Class="pa-4">No patients match your filters.</MudText>
+        }
+    </NoRecordsContent>
+    <PagerContent>
+        <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
+    </PagerContent>
+</MudTable>
 
 @code {
-    private List<PatientDto> _patients = [];
-    private bool _loading = true;
+    private MudTable<PatientDto>? _table;
     private string? _loadError;
+    private bool _loadedOnce;
+    private int _rowsShown;
 
     private string? _search;
     private string? _gender;
 
-    protected override Task OnInitializedAsync() => LoadAsync();
+    private bool HasFilters => !string.IsNullOrWhiteSpace(_search) || _gender is not null;
 
-    private async Task LoadAsync()
+    /// <summary>Called by the table, for the page, order and filters it shows now.</summary>
+    private async Task<TableData<PatientDto>> LoadPageAsync(TableState state, CancellationToken ct)
     {
-        _loading = true;
-        _loadError = null;
+        var sorted = state.SortDirection != SortDirection.None;
+        var result = await PatientsApi.GetPageAsync(
+            state.Page + 1, state.PageSize, _search, _gender,
+            sortBy: sorted ? state.SortLabel : null, descending: state.SortDirection == SortDirection.Descending, ct);
 
-        var result = await PatientsApi.GetAllAsync();
-        if (result.Succeeded)
-            _patients = result.Value ?? [];
-        else
-            _loadError = result.Error;
+        // A newer load has replaced this one, so what it found no longer matters.
+        if (ct.IsCancellationRequested) return new TableData<PatientDto> { Items = [] };
 
-        _loading = false;
+        _loadedOnce = true;
+        _loadError = result.Error;
+        _rowsShown = result.Value?.Items.Count ?? 0;
+        return new TableData<PatientDto> { Items = result.Value?.Items ?? [], TotalItems = result.Value?.Total ?? 0 };
     }
 
-    private bool Matches(PatientDto p) =>
-        (string.IsNullOrWhiteSpace(_search)
-            || p.FullName.Contains(_search, StringComparison.OrdinalIgnoreCase)
-            || (p.Email?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false))
-        && (_gender is null || p.Gender == _gender);
+    private Task FilterChangedAsync() => _table?.ShowFirstPageAsync() ?? Task.CompletedTask;
+
+    private Task TryAgainAsync() => _table?.ReloadServerData() ?? Task.CompletedTask;
 
     private async Task OpenDialogAsync(PatientDto? patient)
     {
@@ -139,7 +144,7 @@ else
         if (result is { Canceled: false })
         {
             Snackbar.Add(patient is null ? "Patient added." : "Patient updated.", Severity.Success);
-            await LoadAsync();
+            await _table!.ReloadServerData();
         }
     }
 
@@ -154,7 +159,7 @@ else
         if (result.Succeeded)
         {
             Snackbar.Add("Patient deleted.", Severity.Success);
-            await LoadAsync();
+            await _table!.ReloadAfterDeleteAsync(_rowsShown);
         }
         else
         {

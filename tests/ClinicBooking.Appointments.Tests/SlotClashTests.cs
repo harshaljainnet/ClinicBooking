@@ -40,11 +40,12 @@ public class SlotClashTests
         public Task<bool> IsPatientBusyAsync(int patientId, DateTime startsAt, CancellationToken ct) => Task.FromResult(false);
         public Task AddAsync(Appointment appointment, CancellationToken ct) => throw new SlotTakenException(clash);
 
-        public Task<List<Appointment>> ListAsync(AppointmentFilter filter, CancellationToken ct) => throw new NotSupportedException();
+        public Task<PagedResult<Appointment>> ListAsync(AppointmentListRequest request, CancellationToken ct) => throw new NotSupportedException();
         public Task<Appointment?> GetAsync(int id, CancellationToken ct) => throw new NotSupportedException();
         public Task<Appointment?> GetForUpdateAsync(int id, CancellationToken ct) => throw new NotSupportedException();
         public Task<List<DateTime>> GetBookedTimesAsync(int doctorId, DateOnly day, CancellationToken ct) => throw new NotSupportedException();
         public Task<int> CountScheduledAfterAsync(int? doctorId, int? patientId, DateTime after, CancellationToken ct) => throw new NotSupportedException();
+        public Task<int> CountScheduledOnAsync(DateOnly day, CancellationToken ct) => throw new NotSupportedException();
         public Task<int> DeleteAllAsync(CancellationToken ct) => throw new NotSupportedException();
         public Task SaveChangesAsync(CancellationToken ct) => throw new NotSupportedException();
         public Task<List<Appointment>> GetScheduledForUpdateAsync(int doctorId, IReadOnlyCollection<DateOnly> days, DateTime after, CancellationToken ct) => throw new NotSupportedException();

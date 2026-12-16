@@ -197,7 +197,7 @@ public sealed class NoShowTests : IDisposable
         await _f.AddAsync(2, 2, BookingFixture.Tomorrow9);
         await _f.Service.MarkNoShowAsync(noShow.Id, None);
 
-        var found = await _f.Service.ListAsync(new AppointmentFilter(null, null, AppointmentStatus.NoShow, null, null), None);
+        var found = (await _f.Service.ListAsync(new AppointmentListRequest { Status = AppointmentStatus.NoShow }, None)).Items;
 
         Assert.Equal(noShow.Id, Assert.Single(found).Id);
     }

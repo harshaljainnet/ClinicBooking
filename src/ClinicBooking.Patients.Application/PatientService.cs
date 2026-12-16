@@ -5,8 +5,8 @@ namespace ClinicBooking.Patients.Application;
 /// <summary>The rules for patients.</summary>
 public class PatientService(IPatientRepository patients, IAppointmentsClient appointments)
 {
-    public async Task<List<PatientResponse>> ListAsync(PatientFilter filter, CancellationToken ct) =>
-        (await patients.ListAsync(filter, ct)).Select(PatientResponse.From).ToList();
+    public async Task<PagedResult<PatientResponse>> ListAsync(PatientListRequest request, CancellationToken ct) =>
+        (await patients.ListAsync(request, ct)).Select(PatientResponse.From);
 
     public async Task<PatientResponse?> GetAsync(int id, CancellationToken ct) =>
         await patients.GetAsync(id, ct) is { } patient ? PatientResponse.From(patient) : null;

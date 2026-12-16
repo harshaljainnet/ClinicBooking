@@ -64,8 +64,24 @@ public class AddLeaveRequest
     public DateOnly To { get; set; }
 }
 
-/// <summary>Filters for listing doctors. A null value does not filter.</summary>
 /// <summary>The choices for the specialty and qualification drop-downs.</summary>
 public record DoctorOptionsResponse(IReadOnlyList<string> Specialties, IReadOnlyList<string> Qualifications);
 
-public record DoctorFilter(string? Search, string? Specialty, bool? IsActive);
+/// <summary>The little a drop-down needs to show and pick a doctor.</summary>
+public record DoctorLookupResponse(int Id, string FirstName, string LastName, string Specialty, bool IsActive);
+
+public enum DoctorSort { Name, Specialty, Experience, Fee }
+
+/// <summary>Filters, order and page for listing doctors. A null filter does not filter.</summary>
+public class DoctorListRequest : PageRequest
+{
+    /// <summary>Part of the name or of the email.</summary>
+    public string? Search { get; set; }
+
+    public string? Specialty { get; set; }
+
+    public bool? IsActive { get; set; }
+
+    [EnumDataType(typeof(DoctorSort), ErrorMessage = "Sort by Name, Specialty, Experience or Fee.")]
+    public DoctorSort SortBy { get; set; } = DoctorSort.Name;
+}

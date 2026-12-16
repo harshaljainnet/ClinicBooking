@@ -362,8 +362,8 @@ public sealed class CompleteTests : IDisposable
         await _f.AddAsync(2, 2, BookingFixture.Tomorrow9);
         await _f.Service.CompleteAsync(done.Id, None);
 
-        var completed = await _f.Service.ListAsync(new AppointmentFilter(null, null, AppointmentStatus.Completed, null, null), None);
-        var scheduled = await _f.Service.ListAsync(new AppointmentFilter(null, null, AppointmentStatus.Scheduled, null, null), None);
+        var completed = (await _f.Service.ListAsync(new AppointmentListRequest { Status = AppointmentStatus.Completed }, None)).Items;
+        var scheduled = (await _f.Service.ListAsync(new AppointmentListRequest { Status = AppointmentStatus.Scheduled }, None)).Items;
 
         Assert.Equal(done.Id, Assert.Single(completed).Id);
         Assert.DoesNotContain(scheduled, a => a.Id == done.Id);

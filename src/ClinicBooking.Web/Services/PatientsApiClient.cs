@@ -5,8 +5,15 @@ namespace ClinicBooking.Web.Services;
 
 public sealed class PatientsApiClient(HttpClient http) : ApiClientBase(http, "Patients API")
 {
-    public Task<ApiResult<List<PatientDto>>> GetAllAsync() =>
-        SendAsync<List<PatientDto>>(() => Http.GetAsync("api/patients"));
+    /// <summary>One page of patients. <c>page</c> starts at 1; <c>sortBy</c> is Name or DateOfBirth.</summary>
+    public Task<ApiResult<PagedResult<PatientDto>>> GetPageAsync(
+        int page, int pageSize, string? search = null, string? gender = null,
+        string? sortBy = null, bool descending = false, CancellationToken cancellationToken = default) =>
+        SendAsync<PagedResult<PatientDto>>(() => Http.GetAsync(
+            "api/patients" + QueryString.Build(
+                ("page", page), ("pageSize", pageSize), ("search", search), ("gender", gender),
+                ("sortBy", sortBy), ("descending", descending ? true : null)),
+            cancellationToken));
 
     public Task<ApiResult<PatientDto>> CreateAsync(PatientForm form) =>
         SendAsync<PatientDto>(() => Http.PostAsJsonAsync("api/patients", form));

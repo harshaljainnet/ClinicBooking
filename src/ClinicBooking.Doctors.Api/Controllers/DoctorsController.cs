@@ -7,10 +7,14 @@ namespace ClinicBooking.Doctors.Api.Controllers;
 [Route("api/doctors")]
 public class DoctorsController(DoctorService doctors) : ControllerBase
 {
+    /// <summary>One page of doctors: filters, sortBy (Name, Specialty, Experience, Fee), descending, page and pageSize.</summary>
     [HttpGet]
-    public async Task<ActionResult<List<DoctorResponse>>> GetAll(
-        [FromQuery] string? search, [FromQuery] string? specialty, [FromQuery] bool? isActive, CancellationToken ct) =>
-        await doctors.ListAsync(new DoctorFilter(search, specialty, isActive), ct);
+    public async Task<ActionResult<PagedResult<DoctorResponse>>> GetAll([FromQuery] DoctorListRequest request, CancellationToken ct) =>
+        await doctors.ListAsync(request, ct);
+
+    /// <summary>Every doctor, active or not, with just enough to fill a drop-down.</summary>
+    [HttpGet("lookup")]
+    public async Task<ActionResult<List<DoctorLookupResponse>>> GetLookup(CancellationToken ct) => await doctors.LookupAsync(ct);
 
     /// <summary>The turned-on specialties and qualifications a doctor can be given.</summary>
     [HttpGet("options")]

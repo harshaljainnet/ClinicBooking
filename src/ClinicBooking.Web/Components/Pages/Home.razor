@@ -108,18 +108,17 @@
         _loading = false;
     }
 
+    // Only the counts are asked for: a page of one row still says how many there are in all.
     private async Task LoadCountsAsync()
     {
-        var doctors = Doctors.GetAllAsync();
-        var patients = Patients.GetAllAsync();
-        var appointments = Appointments.GetAllAsync();
+        var doctors = Doctors.GetPageAsync(page: 1, pageSize: 1, isActive: true);
+        var patients = Patients.GetPageAsync(page: 1, pageSize: 1);
+        var appointments = Appointments.GetSummaryAsync();
         await Task.WhenAll(doctors, patients, appointments);
 
-        _doctors = doctors.Result.Value?.Count(d => d.IsActive);
-        _patients = patients.Result.Value?.Count;
-
-        var scheduled = appointments.Result.Value?.Where(a => a.Status == AppointmentStatus.Scheduled).ToList();
-        _today = scheduled?.Count(a => a.StartsAt.Date == DateTime.Today);
-        _upcoming = scheduled?.Count(a => a.StartsAt > DateTime.Now);
+        _doctors = doctors.Result.Value?.Total;
+        _patients = patients.Result.Value?.Total;
+        _today = appointments.Result.Value?.Today;
+        _upcoming = appointments.Result.Value?.Upcoming;
     }
 }

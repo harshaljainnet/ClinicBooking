@@ -4,8 +4,11 @@ namespace ClinicBooking.Patients.Application;
 
 public interface IPatientRepository
 {
-    /// <summary>Read-only, ordered by last and first name.</summary>
-    Task<List<Patient>> ListAsync(PatientFilter filter, CancellationToken ct);
+    /// <summary>
+    /// Read-only. One page of the patients that match, in the order asked for. Equal values are ordered by id,
+    /// so a row never shows on two pages. A page past the end has no rows, but the right total.
+    /// </summary>
+    Task<PagedResult<Patient>> ListAsync(PatientListRequest request, CancellationToken ct);
 
     /// <summary>Read-only. Null when there is no such patient.</summary>
     Task<Patient?> GetAsync(int id, CancellationToken ct);

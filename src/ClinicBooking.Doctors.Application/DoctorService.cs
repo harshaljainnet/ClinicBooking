@@ -10,8 +10,10 @@ public class DoctorService(IDoctorRepository doctors, IMasterDataRepository mast
 
     private DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
 
-    public async Task<List<DoctorResponse>> ListAsync(DoctorFilter filter, CancellationToken ct) =>
-        (await doctors.ListAsync(filter, ct)).Select(DoctorResponse.From).ToList();
+    public async Task<PagedResult<DoctorResponse>> ListAsync(DoctorListRequest request, CancellationToken ct) =>
+        (await doctors.ListAsync(request, ct)).Select(DoctorResponse.From);
+
+    public Task<List<DoctorLookupResponse>> LookupAsync(CancellationToken ct) => doctors.LookupAsync(ct);
 
     public async Task<DoctorResponse?> GetAsync(int id, CancellationToken ct) =>
         await doctors.GetAsync(id, ct) is { } doctor ? DoctorResponse.From(doctor) : null;

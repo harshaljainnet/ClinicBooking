@@ -18,6 +18,8 @@ dotnet test --nologo --verbosity quiet
 # the database starts empty; the app's "Delete all data" page (or 03-reset.sql) empties it again
 # optional demo data, only when asked for:
 sqlcmd -S "(localdb)\MSSQLLocalDB" -b -i database/02-seed.sql
+# bigger extra set for testing paging (25 doctors, 68 patients, 110 appointments around today); only adds rows
+sqlcmd -S "(localdb)\MSSQLLocalDB" -b -i database/04-seed-more.sql
 
 # new migration for one service (run `dotnet tool restore` once first)
 dotnet ef migrations add <Name> --project src/ClinicBooking.<Service>.Infrastructure --startup-project src/ClinicBooking.<Service>.Api
@@ -28,9 +30,9 @@ Ports (https): Web 7100, Doctors 7101, Patients 7102, Appointments 7103.
 - `src/ClinicBooking.<Service>.{Api,Application,Domain,Infrastructure}` for Doctors, Patients, Appointments
 - `src/ClinicBooking.<Service>.Application`: `AppointmentService` / `DoctorService` / `PatientService` (rules and queries), DTOs, interfaces for the repository and the other services
 - `src/ClinicBooking.Web`: UI (`Components/Pages`), typed API clients (`Services`), UI models (`Models`)
-- `tests/ClinicBooking.Appointments.Tests`: schedule, booking, reschedule, cancel, no-show and completed rules, plus the Web booking dialog's error message
-- `tests/ClinicBooking.Doctors.Tests`: doctor, leave and master data rules
-- `tests/ClinicBooking.Patients.Tests`: patient email and delete rules
+- `tests/ClinicBooking.Appointments.Tests`: schedule, booking, reschedule, cancel, no-show and completed rules, paging and the Home summary, plus the Web side (booking dialog, API clients, `QueryString`, page loading)
+- `tests/ClinicBooking.Doctors.Tests`: doctor, leave, master data and paging rules
+- `tests/ClinicBooking.Patients.Tests`: patient email, delete and paging rules
 - `database/`: update (migrations), seed and reset scripts
 
 ## Architecture rules
@@ -46,6 +48,7 @@ Ports (https): Web 7100, Doctors 7101, Patients 7102, Appointments 7103.
 - API errors are `ProblemDetails` with a message a user can read: the Web app shows `detail` as is.
 - Web API calls go through `ApiClientBase.SendAsync` and return `ApiResult`, so pages never crash.
 - Read-only queries use `AsNoTracking()`. Pass `CancellationToken` through.
+- Lists are paged on the server, never loaded whole. `GET api/<service>` takes a `*ListRequest` (`[FromQuery]`: `page` from 1, `pageSize` 1-100, filters, `sortBy`, `descending`) and returns `{items,total,page,pageSize}`. Order is the chosen column, then name or time, then `Id`, so pages are stable. The Web tables use MudBlazor `ServerData` (its page is 0-based, the API's is 1-based). Dropdowns use `api/doctors/lookup`, Home uses `api/appointments/summary`. Each service has its own copy of `Paging.cs`.
 - Appointment times are local clinic time. Get "now" from the injected `TimeProvider`, not `DateTime.Now`, in booking logic.
 - Email is optional for doctors and patients (stored as NULL, never ""). A unique index applies only to emails that are given.
 - Specialties and qualifications are master data in Doctors (tables `Specialties`, `Qualifications`, managed on the Master data page). A doctor stores the text. Values doctors use cannot be renamed or deleted, only turned off. Delete-all keeps them.

@@ -30,6 +30,12 @@ public record DoctorDto(
     };
 }
 
+/// <summary>The little a drop-down needs to show and pick a doctor.</summary>
+public record DoctorLookupDto(int Id, string FirstName, string LastName, string Specialty, bool IsActive)
+{
+    public string FullName => $"Dr. {FirstName} {LastName}";
+}
+
 /// <summary>The choices for the specialty and qualification drop-downs.</summary>
 public record DoctorOptionsDto(List<string> Specialties, List<string> Qualifications);
 

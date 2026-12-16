@@ -13,21 +13,22 @@
         {
             <MudProgressLinear Indeterminate Class="my-4" />
         }
-        else if (_doctors.Count > 0 && _patients.Count > 0)
+        else if (_doctors.Count > 0 && _hasPatients)
         {
             <MudGrid>
                 <MudItem xs="12" sm="6">
-                    <MudSelect T="DoctorDto" Value="_doctor" ValueChanged="OnDoctorChanged" Label="Doctor" Variant="Variant.Outlined" Margin="Margin.Dense"
+                    <MudSelect T="DoctorLookupDto" Value="_doctor" ValueChanged="OnDoctorChanged" Label="Doctor" Variant="Variant.Outlined" Margin="Margin.Dense"
                                ToStringFunc="DoctorLabel">
                         @foreach (var d in _doctors)
                         {
-                            <MudSelectItem T="DoctorDto" Value="@d">@d.FullName <MudText Typo="Typo.caption" Inline Color="Color.Secondary">@d.Specialty</MudText></MudSelectItem>
+                            <MudSelectItem T="DoctorLookupDto" Value="@d">@d.FullName <MudText Typo="Typo.caption" Inline Color="Color.Secondary">@d.Specialty</MudText></MudSelectItem>
                         }
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12" sm="6">
                     <MudAutocomplete T="PatientDto" @bind-Value="_patient" Label="Patient" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                     SearchFunc="SearchPatients" ToStringFunc="p => p?.FullName" ResetValueOnEmptyText />
+                                     SearchFunc="SearchPatients" ToStringFunc="p => p?.FullName" ResetValueOnEmptyText
+                                     DebounceInterval="300" MaxItems="PatientsShown" />
                 </MudItem>
                 <MudItem xs="12">
                     <MudDatePicker Date="_date" DateChanged="OnDateChanged" Label="Date" Variant="Variant.Outlined" Margin="Margin.Dense"
@@ -77,12 +78,15 @@
 @code {
     [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
 
-    private List<DoctorDto> _doctors = [];
-    private List<PatientDto> _patients = [];
+    // The patients are searched on the server as the user types, so only a few are ever held here.
+    private const int PatientsShown = 10;
+
+    private List<DoctorLookupDto> _doctors = [];
+    private bool _hasPatients;
     private List<DateTime> _slots = [];
     private HashSet<DateOnly> _leaveDays = [];
 
-    private DoctorDto? _doctor;
+    private DoctorLookupDto? _doctor;
     private PatientDto? _patient;
     private DateTime? _date;
     private DateTime? _slot;
@@ -97,33 +101,43 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var doctors = DoctorsApi.GetAllAsync();
-        var patients = PatientsApi.GetAllAsync();
+        var doctors = DoctorsApi.GetLookupAsync();
+        var patients = PatientsApi.GetPageAsync(page: 1, pageSize: 1); // only to know whether there is any patient
         await Task.WhenAll(doctors, patients);
 
         if (!doctors.Result.Succeeded || !patients.Result.Succeeded)
             _error = doctors.Result.Error ?? patients.Result.Error;
         else if (doctors.Result.Value!.All(d => !d.IsActive))
             _error = "There are no active doctors to book with.";
-        else if (patients.Result.Value!.Count == 0)
+        else if (patients.Result.Value!.Total == 0)
             _error = "Add a patient first, then come back to book an appointment.";
         else
         {
-            _doctors = doctors.Result.Value!.Where(d => d.IsActive).OrderBy(d => d.LastName).ToList();
-            _patients = patients.Result.Value!.OrderBy(p => p.LastName).ToList();
+            _doctors = doctors.Result.Value!.Where(d => d.IsActive).OrderBy(d => d.LastName).ThenBy(d => d.FirstName).ToList();
+            _hasPatients = true;
         }
 
         _loadingPeople = false;
     }
 
-    private static string DoctorLabel(DoctorDto? d) => d is null ? string.Empty : d.FullName + " (" + d.Specialty + ")";
+    private static string DoctorLabel(DoctorLookupDto? d) => d is null ? string.Empty : d.FullName + " (" + d.Specialty + ")";
 
-    private Task<IEnumerable<PatientDto>> SearchPatients(string? text, CancellationToken ct) =>
-        Task.FromResult(_patients.Where(p => string.IsNullOrWhiteSpace(text)
-            || p.FullName.Contains(text, StringComparison.OrdinalIgnoreCase)
-            || (p.Email?.Contains(text, StringComparison.OrdinalIgnoreCase) ?? false)));
+    /// <summary>The first few patients that match what was typed, from the Patients API.</summary>
+    private async Task<IEnumerable<PatientDto>> SearchPatients(string? text, CancellationToken ct)
+    {
+        var result = await PatientsApi.GetPageAsync(page: 1, pageSize: PatientsShown, search: text, cancellationToken: ct);
+        if (ct.IsCancellationRequested) return [];
 
-    private async Task OnDoctorChanged(DoctorDto doctor)
+        if (!result.Succeeded)
+        {
+            _error = result.Error;
+            return [];
+        }
+
+        return result.Value?.Items ?? [];
+    }
+
+    private async Task OnDoctorChanged(DoctorLookupDto doctor)
     {
         _doctor = doctor;
         _leaveDays = [];

@@ -7,15 +7,39 @@ namespace ClinicBooking.Patients.Infrastructure;
 
 public sealed class PatientRepository(PatientsDbContext db) : IPatientRepository
 {
-    public Task<List<Patient>> ListAsync(PatientFilter filter, CancellationToken ct)
+    public async Task<PagedResult<Patient>> ListAsync(PatientListRequest request, CancellationToken ct)
     {
-        var search = filter.Search;
         var query = db.Patients.AsNoTracking();
 
-        if (!string.IsNullOrWhiteSpace(search))
+        if (request.Search?.Trim() is { Length: > 0 } search)
             query = query.Where(p => (p.FirstName + " " + p.LastName).Contains(search) || (p.Email != null && p.Email.Contains(search)));
+        if (!string.IsNullOrWhiteSpace(request.Gender))
+            query = query.Where(p => p.Gender == request.Gender);
 
-        return query.OrderBy(p => p.LastName).ThenBy(p => p.FirstName).ToListAsync(ct);
+        var total = await query.CountAsync(ct);
+
+        // Nothing to read when the page is past the end, and a huge page number must not overflow Skip.
+        List<Patient> items = request.RowsBefore >= total
+            ? []
+            : await Order(query, request.SortBy, request.Descending)
+                .Skip((int)request.RowsBefore).Take(request.PageSize).ToListAsync(ct);
+
+        return new PagedResult<Patient>(items, total, request.Page, request.PageSize);
+    }
+
+    /// <summary>The asked-for order, then name, then id, so that the order is always the same.</summary>
+    private static IQueryable<Patient> Order(IQueryable<Patient> query, PatientSort sort, bool descending)
+    {
+        if (sort == PatientSort.DateOfBirth)
+        {
+            return (descending ? query.OrderByDescending(p => p.DateOfBirth) : query.OrderBy(p => p.DateOfBirth))
+                .ThenBy(p => p.LastName).ThenBy(p => p.FirstName).ThenBy(p => p.Id);
+        }
+
+        return (descending
+                ? query.OrderByDescending(p => p.LastName).ThenByDescending(p => p.FirstName)
+                : query.OrderBy(p => p.LastName).ThenBy(p => p.FirstName))
+            .ThenBy(p => p.Id);
     }
 
     public Task<Patient?> GetAsync(int id, CancellationToken ct) =>

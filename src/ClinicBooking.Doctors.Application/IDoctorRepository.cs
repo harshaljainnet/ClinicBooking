@@ -4,8 +4,14 @@ namespace ClinicBooking.Doctors.Application;
 
 public interface IDoctorRepository
 {
-    /// <summary>Read-only, ordered by last and first name.</summary>
-    Task<List<Doctor>> ListAsync(DoctorFilter filter, CancellationToken ct);
+    /// <summary>
+    /// Read-only. One page of the doctors that match, in the order asked for. Equal values are ordered by id,
+    /// so a row never shows on two pages. A page past the end has no rows, but the right total.
+    /// </summary>
+    Task<PagedResult<Doctor>> ListAsync(DoctorListRequest request, CancellationToken ct);
+
+    /// <summary>Read-only. Every doctor, active or not, by last and first name. For drop-downs, so it is not paged.</summary>
+    Task<List<DoctorLookupResponse>> LookupAsync(CancellationToken ct);
 
     /// <summary>Read-only. Null when there is no such doctor.</summary>
     Task<Doctor?> GetAsync(int id, CancellationToken ct);

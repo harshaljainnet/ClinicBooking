@@ -20,8 +20,17 @@ public class AppointmentService(
 
     private DateOnly LastBookableDay => ClinicSchedule.LastBookableDay(DateOnly.FromDateTime(Now));
 
-    public async Task<List<AppointmentResponse>> ListAsync(AppointmentFilter filter, CancellationToken ct) =>
-        (await appointments.ListAsync(filter, ct)).Select(AppointmentResponse.From).ToList();
+    public async Task<PagedResult<AppointmentResponse>> ListAsync(AppointmentListRequest request, CancellationToken ct) =>
+        (await appointments.ListAsync(request, ct)).Select(AppointmentResponse.From);
+
+    /// <summary>The counts on the home page, by the clinic's clock.</summary>
+    public async Task<AppointmentSummary> GetSummaryAsync(CancellationToken ct)
+    {
+        var now = Now;
+        var today = await appointments.CountScheduledOnAsync(DateOnly.FromDateTime(now), ct);
+        var upcoming = await appointments.CountScheduledAfterAsync(doctorId: null, patientId: null, now, ct);
+        return new AppointmentSummary(today, upcoming);
+    }
 
     public async Task<AppointmentResponse?> GetAsync(int id, CancellationToken ct) =>
         await appointments.GetAsync(id, ct) is { } appointment ? AppointmentResponse.From(appointment) : null;

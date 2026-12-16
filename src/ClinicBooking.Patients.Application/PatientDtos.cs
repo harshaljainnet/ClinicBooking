@@ -54,5 +54,17 @@ public class PatientRequest : IValidatableObject
     }
 }
 
-/// <summary>Filter for listing patients. A null value does not filter.</summary>
-public record PatientFilter(string? Search);
+public enum PatientSort { Name, DateOfBirth }
+
+/// <summary>Filters, order and page for listing patients. A null filter does not filter.</summary>
+public class PatientListRequest : PageRequest
+{
+    /// <summary>Part of the name or of the email.</summary>
+    public string? Search { get; set; }
+
+    [AllowedValues("Female", "Male", "Other", null, ErrorMessage = "Gender must be Female, Male or Other.")]
+    public string? Gender { get; set; }
+
+    [EnumDataType(typeof(PatientSort), ErrorMessage = "Sort by Name or DateOfBirth.")]
+    public PatientSort SortBy { get; set; } = PatientSort.Name;
+}

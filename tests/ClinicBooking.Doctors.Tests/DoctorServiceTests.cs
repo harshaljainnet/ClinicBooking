@@ -199,7 +199,7 @@ public sealed class DoctorServiceTests : IDisposable
         await AddDoctorAsync(null);
         await AddDoctorAsync("");
 
-        Assert.Equal(2, (await _service.ListAsync(new DoctorFilter(null, null, null), None)).Count(d => d.Email is null));
+        Assert.Equal(2, (await _service.ListAsync(new DoctorListRequest(), None)).Items.Count(d => d.Email is null));
     }
 
     [Fact]

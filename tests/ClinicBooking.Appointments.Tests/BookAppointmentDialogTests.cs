@@ -21,7 +21,7 @@ public class BookAppointmentDialogTests
         var dialog = new BookAppointmentDialog();
         var http = new HttpClient(new RefusingApi()) { BaseAddress = new Uri("https://localhost/") };
         Set(dialog, "AppointmentsApi", new AppointmentsApiClient(http));
-        Set(dialog, "_doctor", new DoctorDto(2, "Meera", "Iyer", "Cardiology", "MD", "meera@dummyclinicappdemo.com", null, 10, 800, true));
+        Set(dialog, "_doctor", new DoctorLookupDto(2, "Meera", "Iyer", "Cardiology", true));
         Set(dialog, "_patient", new PatientDto(1, "Ravi", "Kumar", "ravi@dummyclinicappdemo.com", null, new DateOnly(1990, 1, 1), "Male", null));
         Set(dialog, "_date", BookingFixture.Tomorrow9.Date);
         Set(dialog, "_slot", BookingFixture.Tomorrow9);

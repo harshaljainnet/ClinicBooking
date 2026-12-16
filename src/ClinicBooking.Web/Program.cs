@@ -1,5 +1,6 @@
 using ClinicBooking.Web.Components;
 using ClinicBooking.Web.Services;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using MudBlazor.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -8,6 +9,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddMudServices();
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+
+builder.Services.TryAddSingleton(TimeProvider.System);
 
 var apis = builder.Configuration.GetSection("Apis");
 var timeout = TimeSpan.FromSeconds(apis.GetValue("TimeoutSeconds", 3));

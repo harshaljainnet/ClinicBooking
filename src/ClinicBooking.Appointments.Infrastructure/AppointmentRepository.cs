@@ -8,18 +8,51 @@ namespace ClinicBooking.Appointments.Infrastructure;
 
 public sealed class AppointmentRepository(AppointmentsDbContext db) : IAppointmentRepository
 {
-    public Task<List<Appointment>> ListAsync(AppointmentFilter filter, CancellationToken ct)
+    public async Task<PagedResult<Appointment>> ListAsync(AppointmentListRequest request, CancellationToken ct)
     {
-        var (doctorId, patientId, status, from, to) = filter;
+        var (doctorId, patientId, status) = (request.DoctorId, request.PatientId, request.Status);
         var query = db.Appointments.AsNoTracking();
 
         if (doctorId is not null) query = query.Where(a => a.DoctorId == doctorId);
         if (patientId is not null) query = query.Where(a => a.PatientId == patientId);
         if (status is not null) query = query.Where(a => a.Status == status);
-        if (from is not null) query = query.Where(a => a.StartsAt >= from.Value.ToDateTime(TimeOnly.MinValue));
-        if (to is not null) query = query.Where(a => a.StartsAt < to.Value.AddDays(1).ToDateTime(TimeOnly.MinValue));
+        if (request.From is { } from)
+        {
+            var start = from.ToDateTime(TimeOnly.MinValue);
+            query = query.Where(a => a.StartsAt >= start);
+        }
+        if (request.To is { } to)
+        {
+            var end = to.AddDays(1).ToDateTime(TimeOnly.MinValue);
+            query = query.Where(a => a.StartsAt < end);
+        }
 
-        return query.OrderBy(a => a.StartsAt).ToListAsync(ct);
+        var total = await query.CountAsync(ct);
+
+        // Nothing to read when the page is past the end, and a huge page number must not overflow Skip.
+        List<Appointment> items = request.RowsBefore >= total
+            ? []
+            : await Order(query, request.SortBy, request.Descending)
+                .Skip((int)request.RowsBefore).Take(request.PageSize).ToListAsync(ct);
+
+        return new PagedResult<Appointment>(items, total, request.Page, request.PageSize);
+    }
+
+    /// <summary>The asked-for order, then start time, then id, so that the order is always the same.</summary>
+    private static IQueryable<Appointment> Order(IQueryable<Appointment> query, AppointmentSort sort, bool descending)
+    {
+        switch (sort)
+        {
+            case AppointmentSort.Doctor:
+                return (descending ? query.OrderByDescending(a => a.DoctorName) : query.OrderBy(a => a.DoctorName))
+                    .ThenBy(a => a.StartsAt).ThenBy(a => a.Id);
+            case AppointmentSort.Patient:
+                return (descending ? query.OrderByDescending(a => a.PatientName) : query.OrderBy(a => a.PatientName))
+                    .ThenBy(a => a.StartsAt).ThenBy(a => a.Id);
+            default:
+                return (descending ? query.OrderByDescending(a => a.StartsAt) : query.OrderBy(a => a.StartsAt))
+                    .ThenBy(a => a.Id);
+        }
     }
 
     public Task<Appointment?> GetAsync(int id, CancellationToken ct) =>
@@ -47,6 +80,13 @@ public sealed class AppointmentRepository(AppointmentsDbContext db) : IAppointme
         if (doctorId is not null) query = query.Where(a => a.DoctorId == doctorId);
         if (patientId is not null) query = query.Where(a => a.PatientId == patientId);
         return query.CountAsync(ct);
+    }
+
+    public Task<int> CountScheduledOnAsync(DateOnly day, CancellationToken ct)
+    {
+        var start = day.ToDateTime(TimeOnly.MinValue);
+        var end = day.AddDays(1).ToDateTime(TimeOnly.MinValue);
+        return db.Appointments.CountAsync(a => a.Status == AppointmentStatus.Scheduled && a.StartsAt >= start && a.StartsAt < end, ct);
     }
 
     public async Task<List<Appointment>> GetScheduledForUpdateAsync(

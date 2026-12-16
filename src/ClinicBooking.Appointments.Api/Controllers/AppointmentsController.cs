@@ -8,11 +8,15 @@ namespace ClinicBooking.Appointments.Api.Controllers;
 [Route("api/appointments")]
 public class AppointmentsController(AppointmentService appointments) : ControllerBase
 {
+    /// <summary>One page of appointments: filters, sortBy (When, Doctor, Patient), descending, page and pageSize.</summary>
     [HttpGet]
-    public async Task<ActionResult<List<AppointmentResponse>>> GetAll(
-        [FromQuery] int? doctorId, [FromQuery] int? patientId, [FromQuery] AppointmentStatus? status,
-        [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken ct) =>
-        await appointments.ListAsync(new AppointmentFilter(doctorId, patientId, status, from, to), ct);
+    public async Task<ActionResult<PagedResult<AppointmentResponse>>> GetAll([FromQuery] AppointmentListRequest request, CancellationToken ct) =>
+        await appointments.ListAsync(request, ct);
+
+    /// <summary>The counts on the home page: scheduled today, and still to come.</summary>
+    [HttpGet("summary")]
+    public async Task<ActionResult<AppointmentSummary>> GetSummary(CancellationToken ct) =>
+        await appointments.GetSummaryAsync(ct);
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<AppointmentResponse>> GetById(int id, CancellationToken ct)

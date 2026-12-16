@@ -7,9 +7,10 @@ namespace ClinicBooking.Patients.Api.Controllers;
 [Route("api/patients")]
 public class PatientsController(PatientService patients) : ControllerBase
 {
+    /// <summary>One page of patients: search, gender, sortBy (Name, DateOfBirth), descending, page and pageSize.</summary>
     [HttpGet]
-    public async Task<ActionResult<List<PatientResponse>>> GetAll([FromQuery] string? search, CancellationToken ct) =>
-        await patients.ListAsync(new PatientFilter(search), ct);
+    public async Task<ActionResult<PagedResult<PatientResponse>>> GetAll([FromQuery] PatientListRequest request, CancellationToken ct) =>
+        await patients.ListAsync(request, ct);
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<PatientResponse>> GetById(int id, CancellationToken ct)

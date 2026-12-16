@@ -47,4 +47,7 @@ public record AppointmentDto(
 
 public record CountResult(int Count);
 
+/// <summary>Scheduled appointments today, and still to come.</summary>
+public record AppointmentSummaryDto(int Today, int Upcoming);
+
 public record BookAppointmentRequest(int DoctorId, int PatientId, DateTime StartsAt, string? Reason);

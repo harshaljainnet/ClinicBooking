@@ -101,9 +101,9 @@ public sealed class PatientEmailTests : IDisposable
         await AddAsync("diya@dummyclinicappdemo.com");
         await AddAsync(null);
 
-        var result = await _service.ListAsync(new PatientFilter("diya@"), None);
+        var result = await _service.ListAsync(new PatientListRequest { Search = "diya@" }, None);
 
-        Assert.Single(result);
+        Assert.Single(result.Items);
     }
 
     [Theory]

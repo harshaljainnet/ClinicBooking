@@ -65,5 +65,23 @@ public class CancelDoctorDaysRequest
     public string? Reason { get; set; }
 }
 
-/// <summary>Filters for listing appointments. A null value does not filter; From and To are whole days, both included.</summary>
-public record AppointmentFilter(int? DoctorId, int? PatientId, AppointmentStatus? Status, DateOnly? From, DateOnly? To);
+/// <summary>How many scheduled appointments there are today and still to come, for the home page.</summary>
+public record AppointmentSummary(int Today, int Upcoming);
+
+public enum AppointmentSort { When, Doctor, Patient }
+
+/// <summary>
+/// Filters, order and page for listing appointments. A null filter does not filter;
+/// From and To are whole days, both included.
+/// </summary>
+public class AppointmentListRequest : PageRequest
+{
+    public int? DoctorId { get; set; }
+    public int? PatientId { get; set; }
+    public AppointmentStatus? Status { get; set; }
+    public DateOnly? From { get; set; }
+    public DateOnly? To { get; set; }
+
+    [EnumDataType(typeof(AppointmentSort), ErrorMessage = "Sort by When, Doctor or Patient.")]
+    public AppointmentSort SortBy { get; set; } = AppointmentSort.When;
+}
